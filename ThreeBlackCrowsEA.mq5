@@ -36,8 +36,6 @@ input ENUM_TIMEFRAMES TradeTimeframe = PERIOD_CURRENT; // Trading Timeframe
 input TradeMode Trade_Mode = EVERY_SIGNAL;             // Trading Mode
 input bool EnableBuy = true;                           // Enable BUY Signals
 input bool EnableSell = true;                          // Enable SELL Signals
-input bool InverseTrading = false;                     // Inverse Trading (Reverse Signals)
-
 //==============================
 // Trade Settings
 //==============================
@@ -196,7 +194,7 @@ void ProcessSignals()
    if(currentBarTime <= lastProcessedBarTime)
       return;
 
-   double open[4], high[4], low[4], close[4];
+   double open[3], high[3], low[3], close[3];
    
    // Array is populated oldest to newest: open[0] is oldest, open[2] is newest CLOSED bar
    if(CopyOpen(_Symbol, timeframe, 1, 3, open) < 3 ||
@@ -228,43 +226,53 @@ void ProcessSignals()
 
    if(EnableBuy && !wait_for_bearish && DetectThreeWhiteSoldiers(open, close))
      {
-      ENUM_POSITION_TYPE targetType = InverseTrading ? POSITION_TYPE_SELL : POSITION_TYPE_BUY;
-      if(CanOpenTrade(targetType))
+      if(CanOpenTrade(POSITION_TYPE_BUY))
         {
-         double sl = (targetType == POSITION_TYPE_BUY) ? CalculateStopLoss(targetType, low) : CalculateStopLoss(targetType, high);
-         double entry = (targetType == POSITION_TYPE_BUY) ? symInfo.Ask() : symInfo.Bid();
-         double tp = CalculateTakeProfit(targetType, entry, sl);
-         double lot = CalculateLotSize(entry, sl);
+         double normal_sl = CalculateStopLoss(POSITION_TYPE_BUY, low);
+         double normal_entry = symInfo.Ask();
+         double normal_tp = CalculateTakeProfit(POSITION_TYPE_BUY, normal_entry, normal_sl);
          
-         if(OpenTrade(targetType, lot, entry, sl, tp, "ThreeWhiteSoldiers"))
+         double lot = CalculateLotSize(normal_entry, normal_sl);
+         if(lot <= 0)
            {
-            LogTradeEntry(trade.ResultOrder(), "ThreeWhiteSoldiers", entry, sl, tp);
+            Print("Trade skipped: Required lot size is below broker minimum (risk exceeds RiskUSD)");
+            return;
+           }
+           
+         if(OpenTrade(POSITION_TYPE_BUY, lot, normal_entry, normal_sl, normal_tp, "ThreeWhiteSoldiers"))
+           {
+            LogTradeEntry(trade.ResultOrder(), "ThreeWhiteSoldiers", normal_entry, normal_sl, normal_tp);
             lastProcessedBarTime = currentBarTime;
             GlobalVariableSet(gvarName, (double)lastProcessedBarTime);
             wait_for_bearish = true;
             GlobalVariableSet(gvarWaitBearish, 1);
-            UpdateDashboard(1); // Force update to show new trade
+            UpdateDashboard(1);
            }
         }
      }
    else if(EnableSell && !wait_for_bullish && DetectThreeBlackCrows(open, close))
      {
-      ENUM_POSITION_TYPE targetType = InverseTrading ? POSITION_TYPE_BUY : POSITION_TYPE_SELL;
-      if(CanOpenTrade(targetType))
+      if(CanOpenTrade(POSITION_TYPE_SELL))
         {
-         double sl = (targetType == POSITION_TYPE_SELL) ? CalculateStopLoss(targetType, high) : CalculateStopLoss(targetType, low);
-         double entry = (targetType == POSITION_TYPE_SELL) ? symInfo.Bid() : symInfo.Ask();
-         double tp = CalculateTakeProfit(targetType, entry, sl);
-         double lot = CalculateLotSize(entry, sl);
+         double normal_sl = CalculateStopLoss(POSITION_TYPE_SELL, high);
+         double normal_entry = symInfo.Bid();
+         double normal_tp = CalculateTakeProfit(POSITION_TYPE_SELL, normal_entry, normal_sl);
          
-         if(OpenTrade(targetType, lot, entry, sl, tp, "ThreeBlackCrows"))
+         double lot = CalculateLotSize(normal_entry, normal_sl);
+         if(lot <= 0)
            {
-            LogTradeEntry(trade.ResultOrder(), "ThreeBlackCrows", entry, sl, tp);
+            Print("Trade skipped: Required lot size is below broker minimum (risk exceeds RiskUSD)");
+            return;
+           }
+           
+         if(OpenTrade(POSITION_TYPE_SELL, lot, normal_entry, normal_sl, normal_tp, "ThreeBlackCrows"))
+           {
+            LogTradeEntry(trade.ResultOrder(), "ThreeBlackCrows", normal_entry, normal_sl, normal_tp);
             lastProcessedBarTime = currentBarTime;
             GlobalVariableSet(gvarName, (double)lastProcessedBarTime);
             wait_for_bullish = true;
             GlobalVariableSet(gvarWaitBullish, 1);
-            UpdateDashboard(2); // Force update to show new trade
+            UpdateDashboard(2);
            }
         }
      }
@@ -351,7 +359,7 @@ double CalculateTakeProfit(ENUM_POSITION_TYPE type, double entry, double sl)
 double CalculateLotSize(double entryPrice, double stopLossPrice)
   {
    double slDistance = MathAbs(entryPrice - stopLossPrice);
-   if(slDistance == 0) return symInfo.LotsMin();
+   if(slDistance == 0) return 0.0;
    
    double tickValue = symInfo.TickValue();
    double tickSize = symInfo.TickSize();
@@ -359,13 +367,20 @@ double CalculateLotSize(double entryPrice, double stopLossPrice)
    if(tickSize == 0 || tickValue == 0)
      {
       Print("Invalid TickSize or TickValue. Cannot calculate lot size.");
-      return symInfo.LotsMin();
+      return 0.0;
      }
      
    double lossPerLot = (slDistance / tickSize) * tickValue;
-   if(lossPerLot == 0) return symInfo.LotsMin();
+   if(lossPerLot == 0) return 0.0;
    
    double calculatedLot = RiskUSD / lossPerLot;
+   
+   // If the calculated lot size is smaller than the minimum allowed lot size,
+   // the actual risk at the minimum lot (0.01) would exceed RiskUSD.
+   if(calculatedLot < symInfo.LotsMin())
+     {
+      return 0.0;
+     }
    
    // Normalize lot size to broker step
    double lotStep = symInfo.LotsStep();
