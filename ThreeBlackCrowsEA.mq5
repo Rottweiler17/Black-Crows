@@ -36,6 +36,7 @@ input ENUM_TIMEFRAMES TradeTimeframe = PERIOD_CURRENT; // Trading Timeframe
 input TradeMode Trade_Mode = EVERY_SIGNAL;             // Trading Mode
 input bool EnableBuy = true;                           // Enable BUY Signals
 input bool EnableSell = true;                          // Enable SELL Signals
+input bool InverseTrading = false;                     // Inverse Trading (Reverse Signals)
 
 //==============================
 // Trade Settings
@@ -227,14 +228,15 @@ void ProcessSignals()
 
    if(EnableBuy && !wait_for_bearish && DetectThreeWhiteSoldiers(open, close))
      {
-      if(CanOpenTrade(POSITION_TYPE_BUY))
+      ENUM_POSITION_TYPE targetType = InverseTrading ? POSITION_TYPE_SELL : POSITION_TYPE_BUY;
+      if(CanOpenTrade(targetType))
         {
-         double sl = CalculateStopLoss(POSITION_TYPE_BUY, low);
-         double entry = symInfo.Ask();
-         double tp = CalculateTakeProfit(POSITION_TYPE_BUY, entry, sl);
+         double sl = (targetType == POSITION_TYPE_BUY) ? CalculateStopLoss(targetType, low) : CalculateStopLoss(targetType, high);
+         double entry = (targetType == POSITION_TYPE_BUY) ? symInfo.Ask() : symInfo.Bid();
+         double tp = CalculateTakeProfit(targetType, entry, sl);
          double lot = CalculateLotSize(entry, sl);
          
-         if(OpenTrade(POSITION_TYPE_BUY, lot, entry, sl, tp, "ThreeWhiteSoldiers"))
+         if(OpenTrade(targetType, lot, entry, sl, tp, "ThreeWhiteSoldiers"))
            {
             LogTradeEntry(trade.ResultOrder(), "ThreeWhiteSoldiers", entry, sl, tp);
             lastProcessedBarTime = currentBarTime;
@@ -247,14 +249,15 @@ void ProcessSignals()
      }
    else if(EnableSell && !wait_for_bullish && DetectThreeBlackCrows(open, close))
      {
-      if(CanOpenTrade(POSITION_TYPE_SELL))
+      ENUM_POSITION_TYPE targetType = InverseTrading ? POSITION_TYPE_BUY : POSITION_TYPE_SELL;
+      if(CanOpenTrade(targetType))
         {
-         double sl = CalculateStopLoss(POSITION_TYPE_SELL, high);
-         double entry = symInfo.Bid();
-         double tp = CalculateTakeProfit(POSITION_TYPE_SELL, entry, sl);
+         double sl = (targetType == POSITION_TYPE_SELL) ? CalculateStopLoss(targetType, high) : CalculateStopLoss(targetType, low);
+         double entry = (targetType == POSITION_TYPE_SELL) ? symInfo.Bid() : symInfo.Ask();
+         double tp = CalculateTakeProfit(targetType, entry, sl);
          double lot = CalculateLotSize(entry, sl);
          
-         if(OpenTrade(POSITION_TYPE_SELL, lot, entry, sl, tp, "ThreeBlackCrows"))
+         if(OpenTrade(targetType, lot, entry, sl, tp, "ThreeBlackCrows"))
            {
             LogTradeEntry(trade.ResultOrder(), "ThreeBlackCrows", entry, sl, tp);
             lastProcessedBarTime = currentBarTime;
