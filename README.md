@@ -76,3 +76,30 @@ To view your exported trade data:
 1. In MetaTrader 5, go to **File -> Open Data Folder**.
 2. Navigate to `MQL5\Files`.
 3. Open `BlackCrows_Trades.csv` using Excel or Google Sheets.
+
+---
+
+## FX Blue Trade Copier Settings (Inverse Copying Setup)
+
+When copying trades from your Master account to an Inverse account using the **FX Blue Trade Copier**, the Bid/Ask spread difference will naturally cause entry price differences. To prevent the Receiver from generating pending orders (which get rejected by the broker with MT5 error `10006`), make sure to configure the **FX Blue - TradeCopy Receiver** input settings as follows:
+
+### Recommended Setup (Direct Market Execution)
+This ensures trades are copied immediately at the current market price without placing rejected limit orders.
+
+| Parameter | Recommended Value | Description |
+| :--- | :--- | :--- |
+| **`InvertTrades`** | `true` | Enables inverse copying (Master Buy -> Receiver Sell, Master Sell -> Receiver Buy). |
+| **`TradeAllOrdersAtMarket`** | `true` | **CRITICAL:** Forces the Receiver to execute entries as market orders immediately, ignoring price deviations and avoiding rejected limit orders. |
+
+### Alternative Setup (With Slippage Protection)
+Use this if you want to block trades if the price has slipped too much, but note that it may miss some trades if the spread/slippage exceeds the threshold.
+
+| Parameter | Value | Description |
+| :--- | :--- | :--- |
+| **`TradeAllOrdersAtMarket`** | `false` | Enables slippage checking. |
+| **`PlaceLimitOrderIfSlipped`** | `false` | **CRITICAL:** Prevents the copier from placing limit orders (like `Sell-limit` or `Buy-limit`) which get rejected with Error `10006`. |
+| **`AllowSlippagePips`** | `15.0` to `20.0` | Higher value to account for the spread difference on Gold (XAUUSD) when flipping directions. |
+
+### Common Errors Addressed
+* **`MT5 error code #10006 (order rejected)` on `Sell-limit`/`Buy-limit`:** Occurs when `PlaceLimitOrderIfSlipped` is `true` and the limit order is placed too close to the current price (violating the broker's Stops Level).
+* **`Unable to determine the position ID for ticket...`:** A downstream warning that occurs when the Master closes a trade, but the Receiver can't close it because the entry order was previously rejected.

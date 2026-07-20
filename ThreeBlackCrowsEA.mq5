@@ -36,6 +36,7 @@ input ENUM_TIMEFRAMES TradeTimeframe = PERIOD_CURRENT; // Trading Timeframe
 input TradeMode Trade_Mode = EVERY_SIGNAL;             // Trading Mode
 input bool EnableBuy = true;                           // Enable BUY Signals
 input bool EnableSell = true;                          // Enable SELL Signals
+input bool VirtualSLTP = true;                         // Use Virtual SL/TP (Fix Copier Freeze)
 //==============================
 // Trade Settings
 //==============================
@@ -147,6 +148,8 @@ void OnTick()
    // Update Dashboard every tick
    UpdateDashboard();
    
+   ManageVirtualSLTP();
+   
    CheckClosedTrades();
    
    if(!symInfo.RefreshRates())
@@ -156,6 +159,58 @@ void OnTick()
    if(IsNewBar())
      {
       ProcessSignals();
+     }
+  }
+
+//+------------------------------------------------------------------+
+//| Manage Virtual SL and TP                                         |
+//+------------------------------------------------------------------+
+void ManageVirtualSLTP()
+  {
+   if(!VirtualSLTP) return;
+   
+   for(int i = PositionsTotal() - 1; i >= 0; i--)
+     {
+      ulong ticket = PositionGetTicket(i);
+      if(ticket > 0 && PositionGetInteger(POSITION_MAGIC) == MagicNumber && PositionGetString(POSITION_SYMBOL) == _Symbol)
+        {
+         long posId = PositionGetInteger(POSITION_IDENTIFIER);
+         string vslName = "VSL_" + IntegerToString(posId);
+         string vtpName = "VTP_" + IntegerToString(posId);
+         
+         if(GlobalVariableCheck(vslName) && GlobalVariableCheck(vtpName))
+           {
+            double vsl = GlobalVariableGet(vslName);
+            double vtp = GlobalVariableGet(vtpName);
+            
+            double currentPrice = 0;
+            long type = PositionGetInteger(POSITION_TYPE);
+            if(type == POSITION_TYPE_BUY)
+              {
+               currentPrice = symInfo.Bid();
+               if((vsl > 0 && currentPrice <= vsl) || (vtp > 0 && currentPrice >= vtp))
+                 {
+                  if(trade.PositionClose(ticket))
+                    {
+                     GlobalVariableDel(vslName);
+                     GlobalVariableDel(vtpName);
+                    }
+                 }
+              }
+            else if(type == POSITION_TYPE_SELL)
+              {
+               currentPrice = symInfo.Ask();
+               if((vsl > 0 && currentPrice >= vsl) || (vtp > 0 && currentPrice <= vtp))
+                 {
+                  if(trade.PositionClose(ticket))
+                    {
+                     GlobalVariableDel(vslName);
+                     GlobalVariableDel(vtpName);
+                    }
+                 }
+              }
+           }
+        }
      }
   }
 
@@ -228,8 +283,8 @@ void ProcessSignals()
      {
       if(CanOpenTrade(POSITION_TYPE_BUY))
         {
-         double normal_sl = CalculateStopLoss(POSITION_TYPE_BUY, low);
          double normal_entry = symInfo.Ask();
+         double normal_sl = CalculateStopLoss(POSITION_TYPE_BUY, normal_entry, low);
          double normal_tp = CalculateTakeProfit(POSITION_TYPE_BUY, normal_entry, normal_sl);
          
          double lot = CalculateLotSize(normal_entry, normal_sl);
@@ -254,8 +309,8 @@ void ProcessSignals()
      {
       if(CanOpenTrade(POSITION_TYPE_SELL))
         {
-         double normal_sl = CalculateStopLoss(POSITION_TYPE_SELL, high);
          double normal_entry = symInfo.Bid();
+         double normal_sl = CalculateStopLoss(POSITION_TYPE_SELL, normal_entry, high);
          double normal_tp = CalculateTakeProfit(POSITION_TYPE_SELL, normal_entry, normal_sl);
          
          double lot = CalculateLotSize(normal_entry, normal_sl);
@@ -316,22 +371,46 @@ bool DetectThreeBlackCrows(double &open[], double &close[])
   }
 
 //+------------------------------------------------------------------+
+//| Get Minimum Broker Distance                                      |
+//+------------------------------------------------------------------+
+double GetMinDistance()
+  {
+   long stopsLevel = SymbolInfoInteger(_Symbol, SYMBOL_TRADE_STOPS_LEVEL);
+   long freezeLevel = SymbolInfoInteger(_Symbol, SYMBOL_TRADE_FREEZE_LEVEL);
+   long minPoints = MathMax(stopsLevel, freezeLevel);
+   if (minPoints == 0) minPoints = 10; // Default minimum safety points
+   
+   // Add 10 points buffer to be absolutely safe from dynamic spread/freeze changes
+   return (minPoints + 10) * _Point;
+  }
+
+//+------------------------------------------------------------------+
 //| Calculate Stop Loss                                              |
 //+------------------------------------------------------------------+
-double CalculateStopLoss(ENUM_POSITION_TYPE type, double &extremes[])
+double CalculateStopLoss(ENUM_POSITION_TYPE type, double entryPrice, double &extremes[])
   {
    double sl = 0;
+   double minDistance = GetMinDistance();
+   
    if(type == POSITION_TYPE_BUY)
      {
       // Lowest Low of the 3 candles - SL_Buffer_USD
       double lowest = MathMin(extremes[0], MathMin(extremes[1], extremes[2]));
       sl = lowest - SL_Buffer_USD;
+      
+      // Enforce broker minimum distance (for BUY, order closes at Bid)
+      double maxAllowedSL = symInfo.Bid() - minDistance;
+      if(sl > maxAllowedSL) sl = maxAllowedSL;
      }
    else if(type == POSITION_TYPE_SELL)
      {
       // Highest High of the 3 candles + SL_Buffer_USD
       double highest = MathMax(extremes[0], MathMax(extremes[1], extremes[2]));
       sl = highest + SL_Buffer_USD;
+      
+      // Enforce broker minimum distance (for SELL, order closes at Ask)
+      double minAllowedSL = symInfo.Ask() + minDistance;
+      if(sl < minAllowedSL) sl = minAllowedSL;
      }
      
    return NormalizeDouble(sl, _Digits);
@@ -344,11 +423,20 @@ double CalculateTakeProfit(ENUM_POSITION_TYPE type, double entry, double sl)
   {
    double slDistance = MathAbs(entry - sl);
    double tp = 0;
+   double minDistance = GetMinDistance();
    
    if(type == POSITION_TYPE_BUY)
+     {
       tp = entry + (slDistance * RiskReward);
+      double minAllowedTP = symInfo.Bid() + minDistance;
+      if(tp < minAllowedTP) tp = minAllowedTP;
+     }
    else if(type == POSITION_TYPE_SELL)
+     {
       tp = entry - (slDistance * RiskReward);
+      double maxAllowedTP = symInfo.Ask() - minDistance;
+      if(tp > maxAllowedTP) tp = maxAllowedTP;
+     }
       
    return NormalizeDouble(tp, _Digits);
   }
@@ -445,13 +533,23 @@ void CountPositions(int &buyCount, int &sellCount)
 bool OpenTrade(ENUM_POSITION_TYPE type, double lot, double price, double sl, double tp, string comment)
   {
    bool result = false;
+   
+   double actual_sl = VirtualSLTP ? 0.0 : sl;
+   double actual_tp = VirtualSLTP ? 0.0 : tp;
+   
    if(type == POSITION_TYPE_BUY)
-      result = trade.Buy(lot, _Symbol, price, sl, tp, comment);
+      result = trade.Buy(lot, _Symbol, price, actual_sl, actual_tp, comment);
    else
-      result = trade.Sell(lot, _Symbol, price, sl, tp, comment);
+      result = trade.Sell(lot, _Symbol, price, actual_sl, actual_tp, comment);
       
    if(result)
      {
+      ulong orderId = trade.ResultOrder();
+      if(VirtualSLTP)
+        {
+         GlobalVariableSet("VSL_" + IntegerToString(orderId), sl);
+         GlobalVariableSet("VTP_" + IntegerToString(orderId), tp);
+        }
       PrintFormat("Trade Opened -> Type: %s | Entry: %f | SL: %f | TP: %f | Lot: %f | Risk: $%.2f",
                   (type == POSITION_TYPE_BUY ? "BUY" : "SELL"), price, sl, tp, lot, RiskUSD);
      }
@@ -631,6 +729,9 @@ void CheckClosedTrades()
 //+------------------------------------------------------------------+
 void ProcessTradeClosure(ulong posTicket, ulong exitDealTicket)
   {
+   GlobalVariableDel("VSL_" + IntegerToString(posTicket));
+   GlobalVariableDel("VTP_" + IntegerToString(posTicket));
+   
    string pattern = "Unknown";
    double entryPrice = 0;
    datetime entryTime = 0;
