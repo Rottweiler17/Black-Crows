@@ -27,7 +27,7 @@ enum TradeMode
 //==============================
 input double RiskUSD = 100.0;             // Risk per Trade (USD)
 input double RiskReward = 2.0;            // Risk : Reward Ratio
-input double SL_Buffer_USD = 0.50;        // SL Buffer (Price Units)
+input int SL_Buffer_Points = 50;          // SL Buffer (Points)
 
 //==============================
 // Trading Inputs
@@ -37,6 +37,14 @@ input TradeMode Trade_Mode = EVERY_SIGNAL;             // Trading Mode
 input bool EnableBuy = true;                           // Enable BUY Signals
 input bool EnableSell = true;                          // Enable SELL Signals
 input bool VirtualSLTP = true;                         // Use Virtual SL/TP (Fix Copier Freeze)
+//==============================
+// News Filter Inputs
+//==============================
+input bool EnableNewsFilter = true;        // Enable High Impact News Filter
+input bool CloseTradesBeforeNews = true;   // Close open trades before news
+input int MinutesBeforeNews = 15;          // Pause before news (minutes)
+input int MinutesAfterNews = 15;           // Pause after news (minutes)
+
 //==============================
 // Trade Settings
 //==============================
@@ -148,6 +156,11 @@ void OnTick()
    // Update Dashboard every tick
    UpdateDashboard();
    
+   if(EnableNewsFilter && CloseTradesBeforeNews && IsNewsTime())
+     {
+      CloseAllPositions();
+     }
+   
    ManageVirtualSLTP();
    
    CheckClosedTrades();
@@ -215,6 +228,28 @@ void ManageVirtualSLTP()
   }
 
 //+------------------------------------------------------------------+
+//| Close all open positions managed by this EA                      |
+//+------------------------------------------------------------------+
+void CloseAllPositions()
+  {
+   for(int i = PositionsTotal() - 1; i >= 0; i--)
+     {
+      ulong ticket = PositionGetTicket(i);
+      if(ticket > 0 && PositionGetInteger(POSITION_MAGIC) == MagicNumber && PositionGetString(POSITION_SYMBOL) == _Symbol)
+        {
+         if(trade.PositionClose(ticket))
+           {
+            Print("Closed position ", ticket, " due to High Impact News Filter.");
+            long posId = PositionGetInteger(POSITION_IDENTIFIER);
+            GlobalVariableDel("VSL_" + IntegerToString(posId));
+            GlobalVariableDel("VTP_" + IntegerToString(posId));
+           }
+        }
+     }
+  }
+
+
+//+------------------------------------------------------------------+
 //| Checks for a new bar                                             |
 //+------------------------------------------------------------------+
 bool IsNewBar()
@@ -235,6 +270,68 @@ bool IsNewBar()
   }
 
 //+------------------------------------------------------------------+
+//| Check for high impact news                                       |
+//+------------------------------------------------------------------+
+bool IsNewsTime()
+  {
+   if(!EnableNewsFilter) return false;
+   
+   static datetime lastCheck = 0;
+   static bool isNews = false;
+   
+   // Check only once per minute to save CPU
+   if(TimeCurrent() - lastCheck < 60) return isNews;
+   
+   lastCheck = TimeCurrent();
+   isNews = false;
+   
+   datetime now = TimeCurrent();
+   datetime from = now - (MinutesAfterNews * 60);
+   datetime to = now + (MinutesBeforeNews * 60);
+   
+   string baseCurr = StringSubstr(_Symbol, 0, 3);
+   string quoteCurr = StringSubstr(_Symbol, 3, 3);
+   
+   MqlCalendarValue values[];
+   
+   // Check Base Currency
+   if(CalendarValueHistory(values, from, to, NULL, baseCurr))
+     {
+      for(int i = 0; i < ArraySize(values); i++)
+        {
+         MqlCalendarEvent ev;
+         if(CalendarEventById(values[i].event_id, ev))
+           {
+            if(ev.importance == CALENDAR_IMPORTANCE_HIGH) 
+              {
+               isNews = true;
+               return true;
+              }
+           }
+        }
+     }
+     
+   // Check Quote Currency
+   if(CalendarValueHistory(values, from, to, NULL, quoteCurr))
+     {
+      for(int i = 0; i < ArraySize(values); i++)
+        {
+         MqlCalendarEvent ev;
+         if(CalendarEventById(values[i].event_id, ev))
+           {
+            if(ev.importance == CALENDAR_IMPORTANCE_HIGH)
+              {
+               isNews = true;
+               return true;
+              }
+           }
+        }
+     }
+     
+   return false;
+  }
+
+//+------------------------------------------------------------------+
 //| Process trading signals on candle close                          |
 //+------------------------------------------------------------------+
 void ProcessSignals()
@@ -247,6 +344,10 @@ void ProcessSignals()
 
    // Protect against duplicate trades on the same bar
    if(currentBarTime <= lastProcessedBarTime)
+      return;
+      
+   // Skip trading if within High Impact News Window
+   if(EnableNewsFilter && IsNewsTime())
       return;
 
    double open[3], high[3], low[3], close[3];
@@ -396,7 +497,7 @@ double CalculateStopLoss(ENUM_POSITION_TYPE type, double entryPrice, double &ext
      {
       // Lowest Low of the 3 candles - SL_Buffer_USD
       double lowest = MathMin(extremes[0], MathMin(extremes[1], extremes[2]));
-      sl = lowest - SL_Buffer_USD;
+      sl = lowest - (SL_Buffer_Points * _Point);
       
       // Enforce broker minimum distance (for BUY, order closes at Bid)
       double maxAllowedSL = symInfo.Bid() - minDistance;
@@ -406,7 +507,7 @@ double CalculateStopLoss(ENUM_POSITION_TYPE type, double entryPrice, double &ext
      {
       // Highest High of the 3 candles + SL_Buffer_USD
       double highest = MathMax(extremes[0], MathMax(extremes[1], extremes[2]));
-      sl = highest + SL_Buffer_USD;
+      sl = highest + (SL_Buffer_Points * _Point);
       
       // Enforce broker minimum distance (for SELL, order closes at Ask)
       double minAllowedSL = symInfo.Ask() + minDistance;
@@ -584,6 +685,7 @@ void CreateDashboard()
    CreateLabel("lbl_BuyCount", "", x, y, font, size, clr); y += gap;
    CreateLabel("lbl_SellCount", "", x, y, font, size, clr); y += gap;
    CreateLabel("lbl_LastPattern", "Last Pattern: None", x, y, font, size, clrOrange); y += gap;
+   CreateLabel("lbl_News", "News Status: Checking...", x, y, font, size, clrAqua); y += gap;
    CreateLabel("lbl_Status", "Status: Active", x, y, font, size, clrLime);
   }
 
@@ -623,7 +725,7 @@ void UpdateDashboard(int lastPattern = 0)
    ObjectSetString(0, "lbl_RR", OBJPROP_TEXT, StringFormat("Risk Reward: %.2f", RiskReward));
    
    double currentBid = symInfo.Bid();
-   double sampleSL = currentBid - SL_Buffer_USD; // Just for demo calculation on dashboard
+   double sampleSL = currentBid - (SL_Buffer_Points * _Point); // Just for demo calculation on dashboard
    double sampleLot = CalculateLotSize(currentBid, sampleSL);
    
    ObjectSetString(0, "lbl_LotSize", OBJPROP_TEXT, StringFormat("Demo Lot Size (Current Price): %.2f", sampleLot));
@@ -634,6 +736,18 @@ void UpdateDashboard(int lastPattern = 0)
    
    if(lastPattern == 1) ObjectSetString(0, "lbl_LastPattern", OBJPROP_TEXT, "Last Pattern: Three White Soldiers (BUY)");
    else if(lastPattern == 2) ObjectSetString(0, "lbl_LastPattern", OBJPROP_TEXT, "Last Pattern: Three Black Crows (SELL)");
+   
+   if(EnableNewsFilter)
+     {
+      if(IsNewsTime())
+         ObjectSetString(0, "lbl_News", OBJPROP_TEXT, "News Status: PAUSED (Red Folder)");
+      else
+         ObjectSetString(0, "lbl_News", OBJPROP_TEXT, "News Status: Clear");
+     }
+   else
+     {
+      ObjectSetString(0, "lbl_News", OBJPROP_TEXT, "News Status: Disabled");
+     }
    
    ChartRedraw();
   }

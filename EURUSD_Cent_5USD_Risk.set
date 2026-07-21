@@ -1,0 +1,15 @@
+; Three Black Crows EA - EURUSD Cent Account ($5 USD Risk)
+RiskUSD=500.00000000
+RiskReward=1.00000000
+SL_Buffer_Points=50
+TradeTimeframe=3
+Trade_Mode=0
+EnableBuy=true
+EnableSell=true
+VirtualSLTP=true
+EnableNewsFilter=true
+CloseTradesBeforeNews=true
+MinutesBeforeNews=15
+MinutesAfterNews=15
+MagicNumber=123456
+Slippage=10

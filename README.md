@@ -63,8 +63,14 @@ An unobtrusive dashboard displays:
 
 - `EnableBuy`: Allow the EA to take Three White Soldier setups (Default: `true`).
 - `EnableSell`: Allow the EA to take Three Black Crows setups (Default: `true`).
-- `RiskPercent`: Percentage of account equity to risk per trade (Default: `1.0%`).
-- `RiskRewardRatio`: Multiplier for Take Profit distance based on the calculated Stop Loss distance (Default: `2.0`).
+- `VirtualSLTP`: Hides the hard Stop Loss and Take Profit from the broker, managing them internally. Crucial for Trade Copiers to prevent "Order Frozen" (10029) errors on inverse trades (Default: `true`).
+- `EnableNewsFilter`: Automatically pauses trading before and after High Impact (Red Folder) news using MT5's built-in Economic Calendar (Default: `true`).
+- `CloseTradesBeforeNews`: Automatically closes all open positions exactly when the `MinutesBeforeNews` window begins (Default: `true`).
+- `MinutesBeforeNews`: Minutes to pause before a high impact news event (Default: `15`).
+- `MinutesAfterNews`: Minutes to pause after a high impact news event (Default: `15`).
+- `RiskUSD`: Fixed dollar amount to risk per trade (Default: `$100.0`).
+- `RiskReward`: Multiplier for Take Profit distance based on the calculated Stop Loss distance (Default: `2.0`).
+- `SL_Buffer_Points`: The Stop Loss buffer in Points. Scales perfectly to all symbols (Forex, Gold, Indexes). For example, 50 points on EURUSD = 5 pips. 50 points on XAUUSD (2 decimals) = $0.50 (Default: `50`).
 - `MaxSpread`: Maximum allowable spread (in points) to execute a trade.
 - `TradeTimeframe`: Choose a specific timeframe for the EA to analyze, or use `PERIOD_CURRENT` to run on the chart's active timeframe.
 - `MagicNumber`: A unique ID for the EA's trades, allowing it to co-exist with other bots.
@@ -102,4 +108,5 @@ Use this if you want to block trades if the price has slipped too much, but note
 
 ### Common Errors Addressed
 * **`MT5 error code #10006 (order rejected)` on `Sell-limit`/`Buy-limit`:** Occurs when `PlaceLimitOrderIfSlipped` is `true` and the limit order is placed too close to the current price (violating the broker's Stops Level).
-* **`Unable to determine the position ID for ticket...`:** A downstream warning that occurs when the Master closes a trade, but the Receiver can't close it because the entry order was previously rejected.
+* **`MT5 error code #10029 (order frozen on/by broker server)`:** Occurs when the Receiver tries to close an inversed trade exactly when the Master hits SL/TP, causing the Receiver price to be trapped inside the broker's Freeze Level. **Fix:** Ensure `VirtualSLTP = true` in the Master EA settings to hide the SL/TP and prevent the broker from freezing the trade.
+* **`Unable to determine the position ID for ticket...`:** A downstream warning that occurs when the Master closes a trade, but the Receiver can't close it because the entry order was previously rejected or frozen.
