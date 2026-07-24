@@ -1,19 +1,47 @@
-# FX Blue Receiver - Required Settings
-*Save this document to ensure your trade copier is always configured correctly for the Inverse Strategy.*
+# FX Blue Receiver - Complete Setup Guide
 
-To ensure the Receiver account perfectly inverses the trades and uses the **exact same lot size** as the Master account, you must change the following settings in your FX Blue TradeCopy Receiver properties.
+*Last Updated: July 22, 2026*
 
-### 1. Order Management (Inverting the Trade)
-Scroll down to the **`s_Orders` (Order management)** section:
-* **`InvertTrades`** = **`true`**
-*(This ensures a BUY on the Master becomes a SELL on the Live).*
+This guide contains the exact settings required to run FX Blue Personal Trade Copier safely for the Three Black Crows Inverse Strategy, including single-pair and multi-terminal/multi-channel setups.
 
-### 2. Lot Sizing Modes (Forcing Exact Lots)
-By default, FX Blue tries to adjust lot sizes based on account balances. To stop this and force it to copy the exact lot size, scroll down to the **`s_Lots` (Lot sizing modes)** section and configure it exactly like this:
-* **`UseRiskFactor`** = **`0.0`**
-* **`LotSizeMultiplier`** = **`1.0`**
+---
 
-*(Make sure UseFixedLotSize, EquityPerLot, and BalancePerLot are also all set to `0.0`).*
+## 1. Core Order Management Settings (Inverting the Trade)
 
-### Why are these settings critical?
-If `UseRiskFactor` is set to `1.0` (the default), FX Blue will see that the Live account is making profit while the Demo account is losing money. Because the Live account has more equity, it will start slightly increasing the lot size on the Live account (e.g., copying 8.47 lots as 8.49 lots). Setting `LotSizeMultiplier` to `1.0` forces a perfect 1-to-1 copy, keeping your risk mathematically pure.
+In the FX Blue Receiver EA properties, configure:
+
+| Parameter | Setting | Rationale |
+| :--- | :--- | :--- |
+| **`InvertTrades`** | **`true`** | **CRITICAL:** Turns Master BUYs into Receiver SELLs, and Master SELLs into Receiver BUYs. |
+| **`UseRiskFactor`** | **`0.0`** | Disables auto-risk scaling based on equity growth. |
+| **`LotSizeMultiplier`** | **`1.0`** | **CRITICAL:** Forces a strict 1-to-1 exact lot size copy from Master to Receiver. |
+| **`UseFixedLotSize`** | `0.0` | Ensures copier does not override EA's dynamic risk lot sizing. |
+| **`EquityPerLot`** | `0.0` | Disabled. |
+| **`BalancePerLot`** | `0.0` | Disabled. |
+
+---
+
+## 2. Multi-Terminal & Multi-Channel Routing (Zero Conflict Setup)
+
+When running multiple Master Senders and Live Receivers on the same VPS, assign dedicated channel names so trades do not cross-talk or double copy:
+
+### Multi-Pair Channel Matrix:
+
+| Channel Name | Pair / EA | Sender Terminal | Receiver Terminal | Magic Number Filter |
+| :--- | :--- | :--- | :--- | :--- |
+| **`CHANNEL_1`** | EURUSD | Terminal 1 | Terminal 2 | `IncludeMagicNumbers = 123456` |
+| **`CHANNEL_2`** | AUDUSD | Terminal 3 | Terminal 4 | `IncludeMagicNumbers = 123459` |
+| **`CHANNEL_3`** | GOLD (XAUUSD) | Terminal 5 | Terminal 6 | `IncludeMagicNumbers = 654321` |
+
+### Steps:
+1. On **Sender EA #1**, set `Channel = CHANNEL_1`.
+2. On **Receiver EA #1**, set `Channel = CHANNEL_1` and `IncludeMagicNumbers = 123456`.
+3. On **Sender EA #2**, set `Channel = CHANNEL_2`.
+4. On **Receiver EA #2**, set `Channel = CHANNEL_2` and `IncludeMagicNumbers = 123459`.
+
+---
+
+## 3. Recommended Receiver EA Safeguards
+
+* **`MaxSlippagePips`** = **`2.0`** *(Prevents execution if broker slippage exceeds 2 pips during fast news spikes).*
+* **`CheckMargin`** = **`true`** *(Prevents copier from attempting orders if free margin is too low).*

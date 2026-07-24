@@ -1,3 +1,6 @@
+Hey mate, let's continue where we left off. Read Strategy_Master_Document.md
+
+
 # 2026 Comprehensive Backtest Analysis (Inverse Strategy)
 *Data Period: Jan 1, 2026 - July 21, 2026 (6.5 Months)*
 

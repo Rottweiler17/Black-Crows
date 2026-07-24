@@ -1,12 +1,14 @@
 param(
-    [string]$FolderPath = "."
+    [string]$FolderPath = ".",
+    [string]$Filter = "*.xlsx",
+    [string]$OutputFile = "Cumulative_Inverse_Analysis.md"
 )
 $FolderPath = (Resolve-Path $FolderPath).Path
 
-Write-Host "Starting Cumulative Backtest Analysis..."
-$excelFiles = Get-ChildItem -Path $FolderPath -Filter "*.xlsx"
+Write-Host "Starting Cumulative Backtest Analysis for filter: $Filter..."
+$excelFiles = Get-ChildItem -Path $FolderPath -Filter $Filter
 if ($excelFiles.Count -eq 0) {
-    Write-Host "No Excel files found in $FolderPath"
+    Write-Host "No Excel files found matching '$Filter' in $FolderPath"
     exit
 }
 
@@ -313,5 +315,6 @@ $dayStats.Keys | Sort-Object | ForEach-Object {
     $out += "* **${day}:** +`$$sum (Max DD: $($dd[1]) %)"
 }
 
-$out | Out-File -FilePath "$FolderPath\Cumulative_Inverse_Analysis.md" -Encoding UTF8
-Write-Host "Successfully generated Cumulative_Inverse_Analysis.md!"
+$outPath = Join-Path $FolderPath $OutputFile
+$out | Out-File -FilePath $outPath -Encoding UTF8
+Write-Host "Successfully generated $OutputFile!"

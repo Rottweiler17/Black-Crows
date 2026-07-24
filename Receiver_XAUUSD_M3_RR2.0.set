@@ -1,0 +1,9 @@
+Channel=XAU_M3_RR20
+InvertTrades=true
+UseRiskFactor=0.0
+LotSizeMultiplier=1.0
+UseFixedLotSize=0.0
+EquityPerLot=0.0
+BalancePerLot=0.0
+MaxSlippagePips=2.0
+CheckMargin=true
