@@ -13,6 +13,7 @@ In the FX Blue Receiver EA properties, configure:
 | Parameter | Setting | Rationale |
 | :--- | :--- | :--- |
 | **`InvertTrades`** | **`true`** | **CRITICAL:** Turns Master BUYs into Receiver SELLs, and Master SELLs into Receiver BUYs. |
+| **`CustomSymbolMappings`** | `XAUUSD+=XAUUSD.pc,EURUSD+=EURUSD.pc,AUDUSD+=AUDUSD.pc` | Maps Master symbol suffix (`+`) to Receiver Cent account symbol suffix (`.pc`). |
 | **`UseRiskFactor`** | **`0.0`** | Disables auto-risk scaling based on equity growth. |
 | **`LotSizeMultiplier`** | **`1.0`** | **CRITICAL:** Forces a strict 1-to-1 exact lot size copy from Master to Receiver. |
 | **`UseFixedLotSize`** | `0.0` | Ensures copier does not override EA's dynamic risk lot sizing. |

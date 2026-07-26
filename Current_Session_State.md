@@ -27,6 +27,7 @@ When you start a new chat tomorrow, simply send:
      * **`MaxLots = 5.0`** (Caps lot size on tight 1M candles so no Receiver trade loses > ~$1.6k-$2k).
      * **`Friday_TradingTimes = 00:00-18:00`** (Stops new entries at 18:00 broker time on Fridays to lock in weekly peak profits).
      * **`SL_Buffer_Points = 0`** (Master SL sits right at pattern extreme so Master fails faster and Receiver wins quicker).
+     * **`CustomSymbolMappings = XAUUSD+=XAUUSD.pc,EURUSD+=EURUSD.pc,AUDUSD+=AUDUSD.pc`** (Maps Demo Master symbol `+` suffix to Live Cent Receiver `.pc` suffix).
 
 ---
 

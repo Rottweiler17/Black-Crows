@@ -139,6 +139,7 @@ On all Live Receiver instances, configure:
 | **`InvertTrades`** | **`true`** | **CRITICAL:** Turns Master BUYs into Receiver SELLs, and Master SELLs into Receiver BUYs. |
 | **`MaxLots`** | **`5.0`** | **CRITICAL SAFEGUARD:** Caps lot size to prevent oversized $3.5k+ loss spikes on tight 1M candles. |
 | **`Friday_TradingTimes`** | **`00:00-18:00`** | **PROTECTION RULE:** Pauses new entries at 18:00 broker time on Fridays to lock in weekly peak profits before NY market close. |
+| **`CustomSymbolMappings`** | `XAUUSD+=XAUUSD.pc,EURUSD+=EURUSD.pc,AUDUSD+=AUDUSD.pc` | **SYMBOL MAPPING:** Maps Demo Master symbol suffix (`+`) to Live Cent Receiver symbol suffix (`.pc`). |
 | **`TradeAllOrdersAtMarket`** | **`true`** | Forces market execution, preventing MT5 limit order rejection Error 10006. |
 | **`LotSizeMultiplier`** | **`1.0`** | Forces strict 1-to-1 exact lot size copying. |
 | **`UseFixedLotSize`** | `0.0` | Ensures copier does not override EA's dynamic risk lot sizing. |
