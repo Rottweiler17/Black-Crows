@@ -1,0 +1,1 @@
+"Hey mate, let's analyze this week's live trade data! Read Current_Session_State.md and run audit_weekly_performance.exe"
