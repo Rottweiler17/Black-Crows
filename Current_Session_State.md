@@ -31,6 +31,7 @@ When you start a new chat tomorrow, simply send:
      * **`Friday_TradingTimes = 00:00-18:00`** (Stops new entries at 18:00 broker time on Fridays to lock in weekly peak profits).
      * **`SL_Buffer_Points = 0`** (Master SL sits right at pattern extreme so Master fails faster and Receiver wins quicker).
      * **`CustomSymbolMappings = XAUUSD+=XAUUSD.pc,EURUSD+=EURUSD.pc,AUDUSD+=AUDUSD.pc`** (Maps Demo Master symbol `+` suffix to Live Cent Receiver `.pc` suffix).
+     * **1-Master to Multi-Receiver & Cross-VPS Support:** Verified 1-to-Many broadcasting (Local Personal Copier on same VPS, or FX Blue Internet Trade Copier across different VPSs).
 
 ---
 

@@ -46,3 +46,34 @@ When running multiple Master Senders and Live Receivers on the same VPS, assign 
 
 * **`MaxSlippagePips`** = **`2.0`** *(Prevents execution if broker slippage exceeds 2 pips during fast news spikes).*
 * **`CheckMargin`** = **`true`** *(Prevents copier from attempting orders if free margin is too low).*
+
+---
+
+## 4. One (1) Demo Master to Multiple (2+) Live Receivers
+
+FX Blue supports **1-to-Many broadcasting** natively. A single Demo Master Sender can broadcast signals to 2 or more Live Receiver accounts simultaneously:
+
+1. **Master Demo Terminal:** Run 1 FX Blue Sender on e.g. `Channel = Shiva RR2.0 1M`.
+2. **Live Receiver Terminal #1:** Attach FX Blue Receiver set to `Channel = Shiva RR2.0 1M`.
+3. **Live Receiver Terminal #2:** Attach FX Blue Receiver set to `Channel = Shiva RR2.0 1M` (same channel!).
+
+Both Live accounts will receive the signal at the exact same millisecond and execute inversed trades independently!
+
+---
+
+## 5. Cross-VPS Copying (Terminals on Different VPS Computers)
+
+If your Live Receiver terminal is on a **different VPS or PC**, use the **FX Blue Internet Trade Copier** (free from FX Blue):
+
+1. **FX Blue Account:** Register a free account on [fxblue.com](https://www.fxblue.com) (e.g. Username: `ShivaTrader`).
+2. **VPS #1 (Demo Master):** Attach **FX Blue Internet Trade Copier - Transmitter**.
+   * `Username` = `ShivaTrader`
+   * `Password` = `YourPassword`
+   * `Channel` = `Shiva_Gold`
+3. **VPS #2 (Live Receiver):** Attach **FX Blue Internet Trade Copier - Receiver**.
+   * `Username` = `ShivaTrader`
+   * `Password` = `YourPassword`
+   * `Channel` = `Shiva_Gold`
+   * `InvertTrades` = `true`
+
+> 💡 **Recommendation:** For 1M/3M Gold trading, keeping Sender and Receiver on the **SAME VPS** using Personal Copier (< 1 ms latency) is preferred. Use Internet Copier when multi-VPS deployment is required.
