@@ -22,8 +22,11 @@ When you start a new chat tomorrow, simply send:
    * **Receiver Account (RR 1.0):** **+$4,655.24 Net Profit**.
    * 🏆 **Receiver Account (RR 2.0):** **+$16,429.27 Net Profit** with **88.1% Profit Retention** (80% lower commission drag than 1M!).
 
-3. **Loss Spike Fix & Preset Updates:**
-   * Updated `d:\Trading\Entry Model Bot\Black Crows\Live data\fx blue receiver preset.set` and root preset file:
+3. **Loss Spike Fix & Verified Preset Updates:**
+   * Updated [fx blue receiver preset.set](file:///d:/Trading/Entry%20Model%20Bot/Black%20Crows/Live%20data/fx%20blue%20receiver%20preset.set) (both in root and `Live data/` folder):
+     * **`InvertTrades = true`** (Mean-reversion inverse execution).
+     * **`LotSizeMultiplier = 0.01`** (Scales Demo $1,000 USD risk down to 1,000 Cents / $10 USD risk on Live Cent account, so 4.40 lots on Demo becomes 0.04 lots on Live Cent).
+     * **`CentAccount = false`** (Fixes 100x lot multiplication so 0.02 -> 0.02 and 4.40 -> 4.40).
      * **`MaxLots = 5.0`** (Caps lot size on tight 1M candles so no Receiver trade loses > ~$1.6k-$2k).
      * **`Friday_TradingTimes = 00:00-18:00`** (Stops new entries at 18:00 broker time on Fridays to lock in weekly peak profits).
      * **`SL_Buffer_Points = 0`** (Master SL sits right at pattern extreme so Master fails faster and Receiver wins quicker).
