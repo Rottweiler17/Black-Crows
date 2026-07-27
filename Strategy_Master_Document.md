@@ -146,3 +146,30 @@ On all Live Receiver instances, configure:
 | **`UseRiskFactor`** | `0.0` | Disabled. |
 | **`AllowSlippagePips`** | `2.0` | Prevents execution if broker slippage exceeds 2 pips during high impact news. |
 
+---
+
+## 8. Multi-Pair Deployment Suite & Phase 2 Infrastructure
+
+* 📑 **Master & Receiver Presets:**
+  * [Master_EURUSD_M3_RR2.0.set](file:///d:/Trading/Entry%20Model%20Bot/Black%20Crows/Master_EURUSD_M3_RR2.0.set) | [Receiver_EURUSD_M3_RR2.0.set](file:///d:/Trading/Entry%20Model%20Bot/Black%20Crows/Receiver_EURUSD_M3_RR2.0.set) (`CHANNEL_1`)
+  * [Master_AUDUSD_M3_RR2.0.set](file:///d:/Trading/Entry%20Model%20Bot/Black%20Crows/Master_AUDUSD_M3_RR2.0.set) | [Receiver_AUDUSD_M3_RR2.0.set](file:///d:/Trading/Entry%20Model%20Bot/Black%20Crows/Receiver_AUDUSD_M3_RR2.0.set) (`CHANNEL_2`)
+  * [Master_XAUUSD_M3_RR2.0.set](file:///d:/Trading/Entry%20Model%20Bot/Black%20Crows/Master_XAUUSD_M3_RR2.0.set) | [Receiver_XAUUSD_M3_RR2.0.set](file:///d:/Trading/Entry%20Model%20Bot/Black%20Crows/Receiver_XAUUSD_M3_RR2.0.set) (`CHANNEL_3`)
+* 📊 **Automated Performance Audit Script:** [audit_weekly_performance.py](file:///d:/Trading/Entry%20Model%20Bot/Black%20Crows/audit_weekly_performance.py)
+* 📈 **Weekly Audit Report Output:** [Weekly_Audit_Report.md](file:///d:/Trading/Entry%20Model%20Bot/Black%20Crows/Weekly_Audit_Report.md)
+* 🛡️ **Capital Scaling & Risk Framework:** [Capital_Scaling_Matrix.md](file:///d:/Trading/Entry%20Model%20Bot/Black%20Crows/Capital_Scaling_Matrix.md)
+
+---
+
+## 9. Session-Based Entry Controls (Vantage Markets GMT+3 Clock)
+
+The Master EA features session time window controls aligned to your broker's **GMT+3 (EET)** server clock:
+
+| Trading Session | Global Time (UTC) | **Vantage Broker Server Time (GMT+3)** | Pair Allocation Strategy |
+| :--- | :--- | :--- | :--- |
+| 🌏 **Asian Session** | 21:00 - 06:00 UTC | **00:00 - 09:00 Broker Time** | **AUDUSD M3** (Range-bound mean-reversion dominance) |
+| 🇬🇧 **London Session** | 07:00 - 15:00 UTC | **10:00 - 18:00 Broker Time** | **EURUSD M3**, **AUDUSD M3**, **XAUUSD M3** |
+| 🇺🇸 **New York Session** | 12:00 - 20:00 UTC | **15:00 - 23:00 Broker Time** | **EURUSD M3**, **XAUUSD M3** |
+| 🔥 **London/NY Overlap** | 12:00 - 15:00 UTC | **15:00 - 18:00 Broker Time** | **XAUUSD M3** (`CustomStartHour=10`, `CustomEndHour=20`) |
+
+
+
