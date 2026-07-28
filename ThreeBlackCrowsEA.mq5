@@ -1,408 +1,739 @@
+﻿//+------------------------------------------------------------------+
+//|                                            ThreeBlackCrowsEA.mq5 |
+//|                                      Copyright 2024, Quant Dev   |
+//|                                             https://www.mql5.com |
 //+------------------------------------------------------------------+
-//|                                         ThreeBlackCrowsEA.mq5    |
-//|               Three Black Crows / Three White Soldiers EA        |
-//|    With Explicit Base RiskUSD Input, Custom Sessions & Scaling   |
-//+------------------------------------------------------------------+
-#property copyright "Copyright 2026, Advanced Agentic Coding"
-#property link      "https://www.fxblue.com"
-#property version   "2.80"
-#property description "Production EA with Explicit Base RiskUSD Input, Custom Sessions & Retention Auto-Scaling"
+#property copyright "Quant Dev"
+#property link      "https://www.mql5.com"
+#property version   "1.00"
+#property strict
 
-//+------------------------------------------------------------------+
-//| Inputs                                                           |
-//+------------------------------------------------------------------+
-input group "=== Strategy Core Settings & Base Risk ==="
-input double RiskUSD                 = 1000.0;      // Base Risk Amount ($ USD)
-input double RiskReward              = 2.0;         // Risk : Reward Ratio
-input bool   EnableBuy               = true;        // Enable Three White Soldiers (BUY)
-input bool   EnableSell              = true;        // Enable Three Black Crows (SELL)
-input int    SL_Buffer_Points        = 0;           // SL Buffer in Points (0 = exact pattern extreme)
-input int    MaxSpreadPoints         = 150;         // Maximum Spread Allowed (Points)
-input bool   VirtualSLTP             = true;        // Virtual SL/TP (Hides SL/TP from broker)
-input int    MagicNumber             = 7003;        // Unique Magic Number
+#include <Trade\Trade.mqh>
+#include <Trade\SymbolInfo.mqh>
+#include <Trade\PositionInfo.mqh>
+#include <Trade\AccountInfo.mqh>
 
-input group "=== Alerts & Experts Tab Logging ==="
-input bool   EnableAlerts            = true;        // Enable MT5 Sound/Pop-up Alerts
-input bool   EnablePushNotifications = false;       // Enable Mobile Push Notifications
-
-input group "=== Custom Hours Per Session (Vantage GMT+3) ==="
-input bool   EnableSessionFilter     = false;       // Enable Session Time Filtering (Master Switch)
-
-input bool   TradeAsianSession       = true;        // Trade Asian Session
-input int    AsianStartHour          = 0;           // Asian Start Hour (Broker Time 0-23)
-input int    AsianEndHour            = 9;           // Asian End Hour (Broker Time 0-23)
-
-input bool   TradeLondonSession      = true;        // Trade London Session
-input int    LondonStartHour         = 10;          // London Start Hour (Broker Time 0-23)
-input int    LondonEndHour           = 18;          // London End Hour (Broker Time 0-23)
-
-input bool   TradeNYSession          = true;        // Trade New York Session
-input int    NYStartHour             = 15;          // New York Start Hour (Broker Time 0-23)
-input int    NYEndHour               = 23;          // New York End Hour (Broker Time 0-23)
-
-input bool   UseCustomTimeWindow     = false;       // Enable Custom Window Override
-input int    CustomStartHour         = 10;          // Custom Window Start Hour (Broker Time 0-23)
-input int    CustomEndHour           = 20;          // Custom Window End Hour (Broker Time 0-23)
-
-input group "=== Inverse Auto-Scaling with Retention Discount ==="
-input bool   EnableAutoScaling       = false;       // Enable Retention-Adjusted Auto-Scaling System
-input double InitialBaseEquity        = 100000.0;    // Initial Demo Base Equity ($100,000)
-input double LiveRetentionFactor     = 0.75;        // Live Retention Efficiency (0.75 = 75% net after comm/swap)
-input double Tier2_TargetLiveProfitPercent = 50.0;  // Stage 2 Live Net Profit Target (+50%)
-input double Tier2_RiskUSD           = 2000.0;      // Stage 2 Risk ($2,000)
-input double Tier3_TargetLiveProfitPercent = 90.0;  // Stage 3 Live Net Profit Target (+90%)
-input double Tier3_RiskUSD           = 3000.0;      // Stage 3 Risk ($3,000)
-
-input group "=== Safeguards & Time Filters ==="
-input bool   EnableFridayCutoff      = true;        // Pause new entries on Friday afternoon
-input int    FridayCutoffHour        = 18;          // Friday Cutoff Hour (Broker Time, e.g. 18 = 18:00)
-input bool   EnableNewsFilter        = true;        // Enable News Filter (MT5 Calendar)
-input bool   CloseTradesBeforeNews   = true;        // Close active trades before high impact news
-input int    MinutesBeforeNews       = 15;          // Minutes to pause BEFORE high impact news
-input int    MinutesAfterNews        = 15;          // Minutes to pause AFTER high impact news
-
-string g_lastPattern = "None";
-datetime g_lastBarTime = 0;
-
-//+------------------------------------------------------------------+
-//| Logging & Alert Helper Functions                                 |
-//+------------------------------------------------------------------+
-void LogExpert(string text)
+//==============================
+// Trading Mode Enum
+//==============================
+enum TradeMode
 {
-   PrintFormat("[BlackCrows EA #%d] %s", MagicNumber, text);
-}
+   EVERY_SIGNAL = 0,
+   ONE_TRADE_PER_SIDE = 1
+};
 
-void SendTradeAlert(string text)
-{
-   LogExpert(text);
-   if(EnableAlerts)
-      Alert(StringFormat("[BlackCrows EA #%d] %s", MagicNumber, text));
-   if(EnablePushNotifications)
-      SendNotification(StringFormat("[BlackCrows EA #%d] %s", MagicNumber, text));
-}
+//==============================
+// Risk Management Inputs
+//==============================
+input double RiskUSD = 100.0;             // Risk per Trade (USD)
+input double RiskReward = 2.0;            // Risk : Reward Ratio
+input double SL_Buffer_USD = 0.50;        // SL Buffer (Price Units)
 
-//+------------------------------------------------------------------+
-//| Check if Current Time is inside an Active Session Window        |
-//+------------------------------------------------------------------+
-bool IsCurrentTimeInActiveSession()
-{
-   if(!EnableSessionFilter) return true;
-   
-   MqlDateTime dt;
-   TimeCurrent(dt);
-   int hour = dt.hour;
-   
-   if(UseCustomTimeWindow)
-   {
-      if(CustomStartHour <= CustomEndHour)
-         return (hour >= CustomStartHour && hour < CustomEndHour);
-      else
-         return (hour >= CustomStartHour || hour < CustomEndHour);
-   }
-   
-   bool isAsian  = TradeAsianSession  && (hour >= AsianStartHour  && hour < AsianEndHour);
-   bool isLondon = TradeLondonSession && (hour >= LondonStartHour && hour < LondonEndHour);
-   bool isNY     = TradeNYSession     && (hour >= NYStartHour     && hour < NYEndHour);
-   
-   if(isAsian || isLondon || isNY)
-   {
-      return true;
-   }
-   
-   return false;
-}
+//==============================
+// Trading Inputs
+//==============================
+input ENUM_TIMEFRAMES TradeTimeframe = PERIOD_CURRENT; // Trading Timeframe
+input TradeMode Trade_Mode = EVERY_SIGNAL;             // Trading Mode
+input bool EnableBuy = true;                           // Enable BUY Signals
+input bool EnableSell = true;                          // Enable SELL Signals
+//==============================
+// Trade Settings
+//==============================
+input long MagicNumber = 123456;          // Magic Number
+input int Slippage = 10;                  // Slippage (points)
 
-//+------------------------------------------------------------------+
-//| Calculate Dynamic Risk with Retention Discount                   |
-//+------------------------------------------------------------------+
-double GetCurrentDynamicRiskUSD()
-{
-   if(!EnableAutoScaling)
-      return RiskUSD;
-      
-   double currentEquity = AccountInfoDouble(ACCOUNT_EQUITY);
-   if(InitialBaseEquity <= 0.0)
-      return RiskUSD;
-      
-   double rawDemoLossPercent = ((InitialBaseEquity - currentEquity) / InitialBaseEquity) * 100.0;
-   double estimatedLiveNetProfitPercent = rawDemoLossPercent * LiveRetentionFactor;
-   
-   if(estimatedLiveNetProfitPercent >= Tier3_TargetLiveProfitPercent)
-   {
-      return Tier3_RiskUSD;
-   }
-   else if(estimatedLiveNetProfitPercent >= Tier2_TargetLiveProfitPercent)
-   {
-      return Tier2_RiskUSD;
-   }
-   else
-   {
-      return RiskUSD;
-   }
-}
+//--- Objects
+CTrade         trade;
+CSymbolInfo    symInfo;
+CPositionInfo  posInfo;
+CAccountInfo   accInfo;
 
-//+------------------------------------------------------------------+
-//| Check Friday Time Cutoff Filter                                  |
-//+------------------------------------------------------------------+
-bool IsFridayCutoffActive()
+//--- CSV Logging Struct
+struct TradeLogData
 {
-   if(!EnableFridayCutoff) return false;
-   
-   MqlDateTime dt;
-   TimeCurrent(dt);
-   
-   if(dt.day_of_week == 5 && dt.hour >= FridayCutoffHour)
-   {
-      return true;
-   }
-   return false;
-}
+   ulong  ticket;
+   string pattern;
+   double entryPrice;
+   datetime entryTime;
+   double rr;
+   string session;
+   int    spread;
+   double slDistance;
+   double tpDistance;
+};
+TradeLogData activeTrades[];
 
-//+------------------------------------------------------------------+
-//| Count Open Positions by Type & MagicNumber                      |
-//+------------------------------------------------------------------+
-void CountOpenPositions(int &buyCount, int &sellCount)
-{
-   buyCount = 0;
-   sellCount = 0;
-   
-   for(int i = PositionsTotal() - 1; i >= 0; i--)
-   {
-      ulong ticket = PositionGetTicket(i);
-      if(ticket > 0)
-      {
-         if(PositionGetString(POSITION_SYMBOL) == _Symbol && PositionGetInteger(POSITION_MAGIC) == MagicNumber)
-         {
-            long posType = PositionGetInteger(POSITION_TYPE);
-            if(posType == POSITION_TYPE_BUY) buyCount++;
-            if(posType == POSITION_TYPE_SELL) sellCount++;
-         }
-      }
-   }
-}
-
-//+------------------------------------------------------------------+
-//| Pattern Detection Logic                                          |
-//+------------------------------------------------------------------+
-int DetectCandlePattern()
-{
-   MqlRates rates[];
-   ArraySetAsSeries(rates, true);
-   if(CopyRates(_Symbol, _Period, 1, 3, rates) < 3)
-      return 0;
-      
-   bool b1_bull = rates[0].close > rates[0].open;
-   bool b2_bull = rates[1].close > rates[1].open;
-   bool b3_bull = rates[2].close > rates[2].open;
-   
-   bool b1_bear = rates[0].close < rates[0].open;
-   bool b2_bear = rates[1].close < rates[1].open;
-   bool b3_bear = rates[2].close < rates[2].open;
-   
-   // Three White Soldiers (BUY pattern)
-   if(b1_bull && b2_bull && b3_bull)
-   {
-      if(rates[0].close > rates[1].close && rates[1].close > rates[2].close)
-         return 1;
-   }
-   
-   // Three Black Crows (SELL pattern)
-   if(b1_bear && b2_bear && b3_bear)
-   {
-      if(rates[0].close < rates[1].close && rates[1].close < rates[2].close)
-         return -1;
-   }
-   
-   return 0;
-}
-
-//+------------------------------------------------------------------+
-//| Execute Order with Trigger Confirmation & Error Logging Only     |
-//+------------------------------------------------------------------+
-void ExecuteTradeSignal(int signalType)
-{
-   long currentSpread = SymbolInfoInteger(_Symbol, SYMBOL_SPREAD);
-   if(currentSpread > MaxSpreadPoints)
-   {
-      LogExpert(StringFormat("⚠️ Signal Skipped: Current spread (%d pts) exceeds MaxSpreadPoints (%d pts)", currentSpread, MaxSpreadPoints));
-      return;
-   }
-   
-   double activeRiskUSD = GetCurrentDynamicRiskUSD();
-   double ask = SymbolInfoDouble(_Symbol, SYMBOL_ASK);
-   double bid = SymbolInfoDouble(_Symbol, SYMBOL_BID);
-   
-   MqlRates rates[];
-   ArraySetAsSeries(rates, true);
-   if(CopyRates(_Symbol, _Period, 1, 3, rates) < 3) return;
-   
-   double entryPrice = (signalType == 1) ? ask : bid;
-   double patternExtreme = (signalType == 1) ? MathMin(rates[0].low, MathMin(rates[1].low, rates[2].low)) : MathMax(rates[0].high, MathMax(rates[1].high, rates[2].high));
-   
-   double slPrice = patternExtreme;
-   if(SL_Buffer_Points > 0)
-   {
-      double buffer = SL_Buffer_Points * _Point;
-      slPrice = (signalType == 1) ? (patternExtreme - buffer) : (patternExtreme + buffer);
-   }
-   
-   double slDistance = MathAbs(entryPrice - slPrice);
-   if(slDistance <= 0.0) return;
-   
-   double tpDistance = slDistance * RiskReward;
-   double tpPrice = (signalType == 1) ? (entryPrice + tpDistance) : (entryPrice - tpDistance);
-   
-   double tickSize = SymbolInfoDouble(_Symbol, SYMBOL_TRADE_TICK_SIZE);
-   double tickValue = SymbolInfoDouble(_Symbol, SYMBOL_TRADE_TICK_VALUE);
-   double pointValue = (tickSize > 0) ? (tickValue * _Point / tickSize) : 1.0;
-   
-   double lotSize = 0.0;
-   if(pointValue > 0) lotSize = activeRiskUSD / (slDistance / _Point * pointValue);
-   lotSize = MathFloor(lotSize * 100.0) / 100.0;
-   
-   double minLot = SymbolInfoDouble(_Symbol, SYMBOL_VOLUME_MIN);
-   double maxLot = SymbolInfoDouble(_Symbol, SYMBOL_VOLUME_MAX);
-   double lotStep = SymbolInfoDouble(_Symbol, SYMBOL_VOLUME_STEP);
-   
-   if(lotStep > 0) lotSize = MathFloor(lotSize / lotStep) * lotStep;
-   if(lotSize < minLot) lotSize = minLot;
-   if(lotSize > maxLot) lotSize = maxLot;
-   
-   MqlTradeRequest request = {};
-   MqlTradeResult  result  = {};
-   
-   request.action       = TRADE_ACTION_DEAL;
-   request.symbol       = _Symbol;
-   request.volume       = lotSize;
-   request.type         = (signalType == 1) ? ORDER_TYPE_BUY : ORDER_TYPE_SELL;
-   request.price        = entryPrice;
-   request.sl           = VirtualSLTP ? 0.0 : slPrice;
-   request.tp           = VirtualSLTP ? 0.0 : tpPrice;
-   request.deviation    = 20;
-   request.magic        = MagicNumber;
-   request.comment      = "BlackCrows Signal";
-   
-   string actionStr = (signalType == 1) ? "BUY (Three White Soldiers)" : "SELL (Three Black Crows)";
-   SendTradeAlert(StringFormat("🎯 PATTERN TRIGGERED! Opening %s | Volume: %.2f Lots | Risk: $%.2f | Entry: %.5f | SL: %.5f | TP: %.5f", actionStr, lotSize, activeRiskUSD, entryPrice, slPrice, tpPrice));
-   
-   if(!OrderSend(request, result))
-   {
-      LogExpert(StringFormat("❌ OrderSend FAILED! Error Code: %d (%s)", result.retcode, result.comment));
-   }
-   else
-   {
-      LogExpert(StringFormat("✅ SUCCESS! Order #%d Executed @ %.5f | Deal #%d", result.order, result.price, result.deal));
-   }
-}
-
-//+------------------------------------------------------------------+
-//| Render Ultimate Combined Visual HUD Dashboard                    |
-//+------------------------------------------------------------------+
-void UpdateChartHUD()
-{
-   double currentEquity = AccountInfoDouble(ACCOUNT_EQUITY);
-   double activeRiskUSD = GetCurrentDynamicRiskUSD();
-   long currentSpread = SymbolInfoInteger(_Symbol, SYMBOL_SPREAD);
-   
-   int buyCount = 0, sellCount = 0;
-   CountOpenPositions(buyCount, sellCount);
-   
-   bool sessionActive = IsCurrentTimeInActiveSession();
-   bool fridayCutoff = IsFridayCutoffActive();
-   
-   string sessionStatus = EnableSessionFilter ? (sessionActive ? "🟢 ACTIVE" : "🔴 PAUSED (Outside Hours)") : "⚪ DISABLED (24/7)";
-   string fridayStatus  = fridayCutoff ? "🔴 ACTIVE (No New Entries)" : "🟢 CLEAR";
-   string overallStatus = fridayCutoff ? "Paused (Friday Cutoff)" : (!sessionActive ? "Paused (Outside Hours)" : "Active");
-   
-   double tickSize = SymbolInfoDouble(_Symbol, SYMBOL_TRADE_TICK_SIZE);
-   double tickValue = SymbolInfoDouble(_Symbol, SYMBOL_TRADE_TICK_VALUE);
-   double pointValue = (tickSize > 0) ? (tickValue * _Point / tickSize) : 1.0;
-   double estLotSize = 0.0;
-   if(pointValue > 0) estLotSize = activeRiskUSD / (500.0 * pointValue);
-   estLotSize = MathFloor(estLotSize * 100.0) / 100.0;
-   if(estLotSize < 0.01) estLotSize = 0.01;
-   
-   string hud = "  🦅 Three White Soldiers & Three Black Crows EA v2.80\n";
-   hud += "--------------------------------------------------------\n";
-   hud += " 🔹 Account Equity: $" + DoubleToString(currentEquity, 2) + "\n";
-   hud += " 🔹 Base Risk Amount: $" + DoubleToString(activeRiskUSD, 2) + " USD\n";
-   hud += " 🔹 Risk Reward: " + DoubleToString(RiskReward, 2) + "\n";
-   hud += " 🔹 Demo Lot Size (Est.): " + DoubleToString(estLotSize, 2) + "\n";
-   hud += " 🔹 Spread: " + IntegerToString(currentSpread) + " points\n";
-   hud += "--------------------------------------------------------\n";
-   hud += " 🔹 Magic Number: " + IntegerToString(MagicNumber) + "\n";
-   hud += " 🔹 Trading Mode: EVERY_SIGNAL\n";
-   hud += " 🔹 Open BUY Count: " + IntegerToString(buyCount) + "\n";
-   hud += " 🔹 Open SELL Count: " + IntegerToString(sellCount) + "\n";
-   hud += " 🔹 Last Pattern: " + g_lastPattern + "\n";
-   hud += "--------------------------------------------------------\n";
-   hud += " 🔹 Session Filter: " + sessionStatus + "\n";
-   hud += " 🔹 Friday Cutoff: " + fridayStatus + "\n";
-   hud += " 🔹 Virtual SL/TP: " + (VirtualSLTP ? "ENABLED (Hidden)" : "DISABLED") + "\n";
-   hud += " 🔹 News Status: Clear\n";
-   hud += " 🔹 Overall Status: " + overallStatus + "\n";
-   
-   Comment(hud);
-}
+//--- Global Variables
+datetime       lastProcessedBarTime = 0;
+string         gvarName = "";
+datetime       lastHistoryCheckTime = 0;
+string         gvarHistory = "";
+bool           wait_for_bullish = false;
+bool           wait_for_bearish = false;
+string         gvarWaitBullish = "";
+string         gvarWaitBearish = "";
 
 //+------------------------------------------------------------------+
 //| Expert initialization function                                   |
 //+------------------------------------------------------------------+
 int OnInit()
-{
-   EventSetTimer(1);
-   UpdateChartHUD();
-   LogExpert(StringFormat("🚀 EA INITIALIZED on %s %s | Magic: %d | Base Risk: $%.2f", _Symbol, EnumToString(_Period), MagicNumber, GetCurrentDynamicRiskUSD()));
+  {
+   symInfo.Name(_Symbol);
+   symInfo.Refresh();
+
+   trade.SetExpertMagicNumber(MagicNumber);
+   trade.SetDeviationInPoints(Slippage);
+   
+   // Handle FOK vs IOC filling modes depending on broker
+   if(symInfo.TradeExecution() == SYMBOL_TRADE_EXECUTION_EXCHANGE || 
+      symInfo.TradeExecution() == SYMBOL_TRADE_EXECUTION_MARKET)
+     {
+      trade.SetTypeFilling(ORDER_FILLING_IOC);
+     }
+   else
+     {
+      trade.SetTypeFilling(ORDER_FILLING_FOK);
+     }
+
+   ENUM_TIMEFRAMES timeframe = (TradeTimeframe == PERIOD_CURRENT) ? _Period : TradeTimeframe;
+   
+   // Unique Global Variable Name to persist processed time across restarts
+   gvarName = "LastSignal_" + _Symbol + "_" + IntegerToString(timeframe) + "_" + IntegerToString(MagicNumber);
+   gvarHistory = "LastHist_" + _Symbol + "_" + IntegerToString(MagicNumber);
+   gvarWaitBullish = "WaitBullish_" + _Symbol + "_" + IntegerToString(timeframe) + "_" + IntegerToString(MagicNumber);
+   gvarWaitBearish = "WaitBearish_" + _Symbol + "_" + IntegerToString(timeframe) + "_" + IntegerToString(MagicNumber);
+
+   if(GlobalVariableCheck(gvarWaitBullish))
+      wait_for_bullish = (bool)GlobalVariableGet(gvarWaitBullish);
+   if(GlobalVariableCheck(gvarWaitBearish))
+      wait_for_bearish = (bool)GlobalVariableGet(gvarWaitBearish);
+
+   if(GlobalVariableCheck(gvarName))
+     {
+      lastProcessedBarTime = (datetime)GlobalVariableGet(gvarName);
+      Print("Loaded last processed bar time from GlobalVariable: ", TimeToString(lastProcessedBarTime));
+     }
+     
+   if(GlobalVariableCheck(gvarHistory))
+     {
+      lastHistoryCheckTime = (datetime)GlobalVariableGet(gvarHistory);
+     }
+   else
+     {
+      lastHistoryCheckTime = TimeCurrent();
+     }
+
+   CreateDashboard();
+   
+   // Clean up any old trade drawings
+   ObjectsDeleteAll(0, "Trade_");
+
    return(INIT_SUCCEEDED);
-}
+  }
 
 //+------------------------------------------------------------------+
 //| Expert deinitialization function                                 |
 //+------------------------------------------------------------------+
 void OnDeinit(const int reason)
-{
-   EventKillTimer();
-   Comment("");
-   LogExpert(StringFormat("🛑 EA DEINITIALIZED. Reason code: %d", reason));
-}
-
-//+------------------------------------------------------------------+
-//| Expert timer function                                            |
-//+------------------------------------------------------------------+
-void OnTimer()
-{
-   UpdateChartHUD();
-}
+  {
+   RemoveDashboard();
+  }
 
 //+------------------------------------------------------------------+
 //| Expert tick function                                             |
 //+------------------------------------------------------------------+
 void OnTick()
-{
-   UpdateChartHUD();
+  {
+   // Update Dashboard every tick
+   UpdateDashboard();
    
-   datetime currentBarTime = iTime(_Symbol, _Period, 0);
-   if(currentBarTime == g_lastBarTime)
-      return;
-      
-   g_lastBarTime = currentBarTime;
+   CheckClosedTrades();
    
-   if(IsFridayCutoffActive())
+   if(!symInfo.RefreshRates())
       return;
-      
-   if(!IsCurrentTimeInActiveSession())
-      return;
-   
-   int pattern = DetectCandlePattern();
-   if(pattern == 1 && EnableBuy)
-   {
-      g_lastPattern = "Three White Soldiers (BUY)";
-      ExecuteTradeSignal(1);
-   }
-   else if(pattern == -1 && EnableSell)
-   {
-      g_lastPattern = "Three Black Crows (SELL)";
-      ExecuteTradeSignal(-1);
-   }
-}
+
+   // Ensure we only process logic exactly once per new closed bar
+   if(IsNewBar())
+     {
+      ProcessSignals();
+     }
+  }
+
 //+------------------------------------------------------------------+
+//| Checks for a new bar                                             |
+//+------------------------------------------------------------------+
+bool IsNewBar()
+  {
+   static datetime lastBarTime = 0;
+   ENUM_TIMEFRAMES timeframe = (TradeTimeframe == PERIOD_CURRENT) ? _Period : TradeTimeframe;
+   
+   datetime currentBarTime = (datetime)SeriesInfoInteger(_Symbol, timeframe, SERIES_LASTBAR_DATE);
+   if(currentBarTime == 0) return false;
+   
+   if(lastBarTime != currentBarTime)
+     {
+      lastBarTime = currentBarTime;
+      return true;
+     }
+     
+   return false;
+  }
+
+//+------------------------------------------------------------------+
+//| Process trading signals on candle close                          |
+//+------------------------------------------------------------------+
+void ProcessSignals()
+  {
+   if(!TerminalInfoInteger(TERMINAL_TRADE_ALLOWED) || !AccountInfoInteger(ACCOUNT_TRADE_ALLOWED))
+      return;
+
+   ENUM_TIMEFRAMES timeframe = (TradeTimeframe == PERIOD_CURRENT) ? _Period : TradeTimeframe;
+   datetime currentBarTime = (datetime)SeriesInfoInteger(_Symbol, timeframe, SERIES_LASTBAR_DATE);
+
+   // Protect against duplicate trades on the same bar
+   if(currentBarTime <= lastProcessedBarTime)
+      return;
+
+   double open[3], high[3], low[3], close[3];
+   
+   // Array is populated oldest to newest: open[0] is oldest, open[2] is newest CLOSED bar
+   if(CopyOpen(_Symbol, timeframe, 1, 3, open) < 3 ||
+      CopyHigh(_Symbol, timeframe, 1, 3, high) < 3 ||
+      CopyLow(_Symbol, timeframe, 1, 3, low) < 3 ||
+      CopyClose(_Symbol, timeframe, 1, 3, close) < 3)
+     {
+      Print("Failed to copy price data");
+      return;
+     }
+
+   // Reset opposite candle wait flags based on the most recently closed candle
+   if(close[2] > open[2])
+     {
+      if(wait_for_bullish)
+        {
+         wait_for_bullish = false;
+         GlobalVariableSet(gvarWaitBullish, 0);
+        }
+     }
+   else if(close[2] < open[2])
+     {
+      if(wait_for_bearish)
+        {
+         wait_for_bearish = false;
+         GlobalVariableSet(gvarWaitBearish, 0);
+        }
+     }
+
+   if(EnableBuy && !wait_for_bearish && DetectThreeWhiteSoldiers(open, close))
+     {
+      if(CanOpenTrade(POSITION_TYPE_BUY))
+        {
+         double normal_sl = CalculateStopLoss(POSITION_TYPE_BUY, low);
+         double normal_entry = symInfo.Ask();
+         double normal_tp = CalculateTakeProfit(POSITION_TYPE_BUY, normal_entry, normal_sl);
+         
+         double lot = CalculateLotSize(normal_entry, normal_sl);
+         if(lot <= 0)
+           {
+            Print("Trade skipped: Required lot size is below broker minimum (risk exceeds RiskUSD)");
+            return;
+           }
+           
+         if(OpenTrade(POSITION_TYPE_BUY, lot, normal_entry, normal_sl, normal_tp, "ThreeWhiteSoldiers"))
+           {
+            LogTradeEntry(trade.ResultOrder(), "ThreeWhiteSoldiers", normal_entry, normal_sl, normal_tp);
+            lastProcessedBarTime = currentBarTime;
+            GlobalVariableSet(gvarName, (double)lastProcessedBarTime);
+            wait_for_bearish = true;
+            GlobalVariableSet(gvarWaitBearish, 1);
+            UpdateDashboard(1);
+           }
+        }
+     }
+   else if(EnableSell && !wait_for_bullish && DetectThreeBlackCrows(open, close))
+     {
+      if(CanOpenTrade(POSITION_TYPE_SELL))
+        {
+         double normal_sl = CalculateStopLoss(POSITION_TYPE_SELL, high);
+         double normal_entry = symInfo.Bid();
+         double normal_tp = CalculateTakeProfit(POSITION_TYPE_SELL, normal_entry, normal_sl);
+         
+         double lot = CalculateLotSize(normal_entry, normal_sl);
+         if(lot <= 0)
+           {
+            Print("Trade skipped: Required lot size is below broker minimum (risk exceeds RiskUSD)");
+            return;
+           }
+           
+         if(OpenTrade(POSITION_TYPE_SELL, lot, normal_entry, normal_sl, normal_tp, "ThreeBlackCrows"))
+           {
+            LogTradeEntry(trade.ResultOrder(), "ThreeBlackCrows", normal_entry, normal_sl, normal_tp);
+            lastProcessedBarTime = currentBarTime;
+            GlobalVariableSet(gvarName, (double)lastProcessedBarTime);
+            wait_for_bullish = true;
+            GlobalVariableSet(gvarWaitBullish, 1);
+            UpdateDashboard(2);
+           }
+        }
+     }
+  }
+
+//+------------------------------------------------------------------+
+//| Detect Three White Soldiers pattern                              |
+//+------------------------------------------------------------------+
+bool DetectThreeWhiteSoldiers(double &open[], double &close[])
+  {
+   // Array: [0] Oldest (Candle 3), [1] Middle (Candle 2), [2] Newest (Candle 1)
+   for(int i = 0; i < 3; i++)
+     {
+      // Must be strictly bullish. This condition naturally rejects Open == Close (Dojis)
+      if(close[i] <= open[i]) return false; 
+     }
+
+   // Consecutive higher closes
+   if(close[1] <= close[0]) return false;
+   if(close[2] <= close[1]) return false;
+
+   return true;
+  }
+
+//+------------------------------------------------------------------+
+//| Detect Three Black Crows pattern                                 |
+//+------------------------------------------------------------------+
+bool DetectThreeBlackCrows(double &open[], double &close[])
+  {
+   for(int i = 0; i < 3; i++)
+     {
+      // Must be strictly bearish. This condition naturally rejects Open == Close (Dojis)
+      if(close[i] >= open[i]) return false;
+     }
+
+   // Consecutive lower closes
+   if(close[1] >= close[0]) return false;
+   if(close[2] >= close[1]) return false;
+
+   return true;
+  }
+
+//+------------------------------------------------------------------+
+//| Calculate Stop Loss                                              |
+//+------------------------------------------------------------------+
+double CalculateStopLoss(ENUM_POSITION_TYPE type, double &extremes[])
+  {
+   double sl = 0;
+   if(type == POSITION_TYPE_BUY)
+     {
+      // Lowest Low of the 3 candles - SL_Buffer_USD
+      double lowest = MathMin(extremes[0], MathMin(extremes[1], extremes[2]));
+      sl = lowest - SL_Buffer_USD;
+     }
+   else if(type == POSITION_TYPE_SELL)
+     {
+      // Highest High of the 3 candles + SL_Buffer_USD
+      double highest = MathMax(extremes[0], MathMax(extremes[1], extremes[2]));
+      sl = highest + SL_Buffer_USD;
+     }
+     
+   return NormalizeDouble(sl, _Digits);
+  }
+
+//+------------------------------------------------------------------+
+//| Calculate Take Profit                                            |
+//+------------------------------------------------------------------+
+double CalculateTakeProfit(ENUM_POSITION_TYPE type, double entry, double sl)
+  {
+   double slDistance = MathAbs(entry - sl);
+   double tp = 0;
+   
+   if(type == POSITION_TYPE_BUY)
+      tp = entry + (slDistance * RiskReward);
+   else if(type == POSITION_TYPE_SELL)
+      tp = entry - (slDistance * RiskReward);
+      
+   return NormalizeDouble(tp, _Digits);
+  }
+
+//+------------------------------------------------------------------+
+//| Calculate Lot Size based on fixed Risk USD                       |
+//+------------------------------------------------------------------+
+double CalculateLotSize(double entryPrice, double stopLossPrice)
+  {
+   double slDistance = MathAbs(entryPrice - stopLossPrice);
+   if(slDistance == 0) return 0.0;
+   
+   double tickValue = symInfo.TickValue();
+   double tickSize = symInfo.TickSize();
+   
+   if(tickSize == 0 || tickValue == 0)
+     {
+      Print("Invalid TickSize or TickValue. Cannot calculate lot size.");
+      return 0.0;
+     }
+     
+   double lossPerLot = (slDistance / tickSize) * tickValue;
+   if(lossPerLot == 0) return 0.0;
+   
+   double calculatedLot = RiskUSD / lossPerLot;
+   
+   // If the calculated lot size is smaller than the minimum allowed lot size,
+   // the actual risk at the minimum lot (0.01) would exceed RiskUSD.
+   if(calculatedLot < symInfo.LotsMin())
+     {
+      return 0.0;
+     }
+   
+   // Normalize lot size to broker step
+   double lotStep = symInfo.LotsStep();
+   if(lotStep > 0)
+     {
+      calculatedLot = MathFloor(calculatedLot / lotStep) * lotStep;
+     }
+   
+   // Apply min/max boundaries
+   calculatedLot = MathMax(calculatedLot, symInfo.LotsMin());
+   calculatedLot = MathMin(calculatedLot, symInfo.LotsMax());
+   
+   // Final normalization to round off floating point anomalies
+   calculatedLot = NormalizeDouble(calculatedLot, 2);
+   
+   return calculatedLot;
+  }
+
+//+------------------------------------------------------------------+
+//| Check if we can open a trade based on Trading Mode               |
+//+------------------------------------------------------------------+
+bool CanOpenTrade(ENUM_POSITION_TYPE type)
+  {
+   if(Trade_Mode == EVERY_SIGNAL) return true;
+   
+   int buyCount = 0, sellCount = 0;
+   CountPositions(buyCount, sellCount);
+   
+   if(Trade_Mode == ONE_TRADE_PER_SIDE)
+     {
+      if(type == POSITION_TYPE_BUY && buyCount >= 1) return false;
+      if(type == POSITION_TYPE_SELL && sellCount >= 1) return false;
+     }
+     
+   return true;
+  }
+
+//+------------------------------------------------------------------+
+//| Count active positions for this EA                               |
+//+------------------------------------------------------------------+
+void CountPositions(int &buyCount, int &sellCount)
+  {
+   buyCount = 0;
+   sellCount = 0;
+   for(int i = PositionsTotal() - 1; i >= 0; i--)
+     {
+      ulong ticket = PositionGetTicket(i);
+      if(ticket > 0)
+        {
+         if(PositionGetInteger(POSITION_MAGIC) == MagicNumber && PositionGetString(POSITION_SYMBOL) == _Symbol)
+           {
+            if(PositionGetInteger(POSITION_TYPE) == POSITION_TYPE_BUY) buyCount++;
+            else if(PositionGetInteger(POSITION_TYPE) == POSITION_TYPE_SELL) sellCount++;
+           }
+        }
+     }
+  }
+
+//+------------------------------------------------------------------+
+//| Execute Trade with logging                                       |
+//+------------------------------------------------------------------+
+bool OpenTrade(ENUM_POSITION_TYPE type, double lot, double price, double sl, double tp, string comment)
+  {
+   bool result = false;
+   if(type == POSITION_TYPE_BUY)
+      result = trade.Buy(lot, _Symbol, price, sl, tp, comment);
+   else
+      result = trade.Sell(lot, _Symbol, price, sl, tp, comment);
+      
+   if(result)
+     {
+      PrintFormat("Trade Opened -> Type: %s | Entry: %f | SL: %f | TP: %f | Lot: %f | Risk: $%.2f",
+                  (type == POSITION_TYPE_BUY ? "BUY" : "SELL"), price, sl, tp, lot, RiskUSD);
+     }
+   else
+     {
+      PrintFormat("Trade Rejected -> Type: %s | Reason: %s (Error: %d)",
+                  (type == POSITION_TYPE_BUY ? "BUY" : "SELL"), trade.ResultRetcodeDescription(), trade.ResultRetcode());
+     }
+     
+   return result;
+  }
+
+//+------------------------------------------------------------------+
+//| GUI: Create Chart Dashboard                                      |
+//+------------------------------------------------------------------+
+void CreateDashboard()
+  {
+   string font = "Arial";
+   int size = 10;
+   color clr = clrWhite;
+   int x = 20;
+   int y = 20;
+   int gap = 20;
+   
+   CreateLabel("lbl_Title", "Three White Soldiers & Three Black Crows EA", x, y, font, 12, clrGold); y += gap*2;
+   CreateLabel("lbl_Mode", "", x, y, font, size, clr); y += gap;
+   CreateLabel("lbl_Risk", "", x, y, font, size, clr); y += gap;
+   CreateLabel("lbl_RR", "", x, y, font, size, clr); y += gap;
+   CreateLabel("lbl_LotSize", "", x, y, font, size, clr); y += gap;
+   CreateLabel("lbl_Spread", "", x, y, font, size, clr); y += gap;
+   CreateLabel("lbl_Magic", "", x, y, font, size, clr); y += gap;
+   CreateLabel("lbl_BuyCount", "", x, y, font, size, clr); y += gap;
+   CreateLabel("lbl_SellCount", "", x, y, font, size, clr); y += gap;
+   CreateLabel("lbl_LastPattern", "Last Pattern: None", x, y, font, size, clrOrange); y += gap;
+   CreateLabel("lbl_Status", "Status: Active", x, y, font, size, clrLime);
+  }
+
+//+------------------------------------------------------------------+
+//| GUI: Helper to create text labels                                |
+//+------------------------------------------------------------------+
+void CreateLabel(string name, string text, int x, int y, string font, int size, color clr)
+  {
+   if(ObjectFind(0, name) < 0)
+     {
+      ObjectCreate(0, name, OBJ_LABEL, 0, 0, 0);
+      ObjectSetInteger(0, name, OBJPROP_CORNER, CORNER_LEFT_UPPER);
+      ObjectSetInteger(0, name, OBJPROP_XDISTANCE, x);
+      ObjectSetInteger(0, name, OBJPROP_YDISTANCE, y);
+      ObjectSetString(0, name, OBJPROP_FONT, font);
+      ObjectSetInteger(0, name, OBJPROP_FONTSIZE, size);
+      ObjectSetInteger(0, name, OBJPROP_COLOR, clr);
+      ObjectSetInteger(0, name, OBJPROP_BACK, false);
+      ObjectSetString(0, name, OBJPROP_TEXT, text);
+      ObjectSetInteger(0, name, OBJPROP_SELECTABLE, false);
+      ObjectSetInteger(0, name, OBJPROP_HIDDEN, true);
+     }
+  }
+
+//+------------------------------------------------------------------+
+//| GUI: Update Dashboard Values                                     |
+//+------------------------------------------------------------------+
+void UpdateDashboard(int lastPattern = 0)
+  {
+   int buyCount = 0, sellCount = 0;
+   CountPositions(buyCount, sellCount);
+   
+   string modeStr = (Trade_Mode == EVERY_SIGNAL) ? "EVERY_SIGNAL" : "ONE_TRADE_PER_SIDE";
+   
+   ObjectSetString(0, "lbl_Mode", OBJPROP_TEXT, "Trading Mode: " + modeStr);
+   ObjectSetString(0, "lbl_Risk", OBJPROP_TEXT, StringFormat("Risk USD: $%.2f", RiskUSD));
+   ObjectSetString(0, "lbl_RR", OBJPROP_TEXT, StringFormat("Risk Reward: %.2f", RiskReward));
+   
+   double currentBid = symInfo.Bid();
+   double sampleSL = currentBid - SL_Buffer_USD; // Just for demo calculation on dashboard
+   double sampleLot = CalculateLotSize(currentBid, sampleSL);
+   
+   ObjectSetString(0, "lbl_LotSize", OBJPROP_TEXT, StringFormat("Demo Lot Size (Current Price): %.2f", sampleLot));
+   ObjectSetString(0, "lbl_Spread", OBJPROP_TEXT, StringFormat("Spread: %d points", symInfo.Spread()));
+   ObjectSetString(0, "lbl_Magic", OBJPROP_TEXT, StringFormat("Magic Number: %d", MagicNumber));
+   ObjectSetString(0, "lbl_BuyCount", OBJPROP_TEXT, StringFormat("Open BUY Count: %d", buyCount));
+   ObjectSetString(0, "lbl_SellCount", OBJPROP_TEXT, StringFormat("Open SELL Count: %d", sellCount));
+   
+   if(lastPattern == 1) ObjectSetString(0, "lbl_LastPattern", OBJPROP_TEXT, "Last Pattern: Three White Soldiers (BUY)");
+   else if(lastPattern == 2) ObjectSetString(0, "lbl_LastPattern", OBJPROP_TEXT, "Last Pattern: Three Black Crows (SELL)");
+   
+   ChartRedraw();
+  }
+
+//+------------------------------------------------------------------+
+//| GUI: Remove Dashboard                                            |
+//+------------------------------------------------------------------+
+void RemoveDashboard()
+  {
+   ObjectDelete(0, "lbl_Title");
+   ObjectDelete(0, "lbl_Mode");
+   ObjectDelete(0, "lbl_Risk");
+   ObjectDelete(0, "lbl_RR");
+   ObjectDelete(0, "lbl_LotSize");
+   ObjectDelete(0, "lbl_Spread");
+   ObjectDelete(0, "lbl_Magic");
+   ObjectDelete(0, "lbl_BuyCount");
+   ObjectDelete(0, "lbl_SellCount");
+   ObjectDelete(0, "lbl_LastPattern");
+   ObjectDelete(0, "lbl_Status");
+   ChartRedraw();
+  }
+//+------------------------------------------------------------------+
+
+//+------------------------------------------------------------------+
+//| Determine Trading Session based on Hour                          |
+//+------------------------------------------------------------------+
+string GetSession(datetime time)
+  {
+   MqlDateTime dt;
+   TimeToStruct(time, dt);
+   int h = dt.hour;
+   if(h >= 0 && h < 8) return "Asian";
+   if(h >= 8 && h < 15) return "London";
+   if(h >= 15 && h < 22) return "New York";
+   return "Sydney";
+  }
+
+//+------------------------------------------------------------------+
+//| Log trade entry to memory for CSV export                         |
+//+------------------------------------------------------------------+
+void LogTradeEntry(ulong ticket, string pattern, double entry, double sl, double tp)
+  {
+   int size = ArraySize(activeTrades);
+   ArrayResize(activeTrades, size + 1);
+   activeTrades[size].ticket = ticket;
+   activeTrades[size].pattern = pattern;
+   activeTrades[size].entryPrice = entry;
+   activeTrades[size].entryTime = TimeCurrent();
+   activeTrades[size].rr = RiskReward;
+   activeTrades[size].session = GetSession(TimeCurrent());
+   activeTrades[size].spread = symInfo.Spread();
+   activeTrades[size].slDistance = MathAbs(entry - sl);
+   activeTrades[size].tpDistance = MathAbs(entry - tp);
+  }
+
+//+------------------------------------------------------------------+
+//| Check for closed trades to write to CSV                          |
+//+------------------------------------------------------------------+
+void CheckClosedTrades()
+  {
+   if(lastHistoryCheckTime == 0) lastHistoryCheckTime = TimeCurrent();
+   
+   datetime now = TimeCurrent();
+   if(HistorySelect(lastHistoryCheckTime, now))
+     {
+      int total = HistoryDealsTotal();
+      for(int i = 0; i < total; i++)
+        {
+         ulong dealTicket = HistoryDealGetTicket(i);
+         if(dealTicket > 0)
+           {
+            long entryType = HistoryDealGetInteger(dealTicket, DEAL_ENTRY);
+            if(entryType == DEAL_ENTRY_OUT || entryType == DEAL_ENTRY_INOUT)
+              {
+               if(HistoryDealGetInteger(dealTicket, DEAL_MAGIC) == MagicNumber &&
+                  HistoryDealGetString(dealTicket, DEAL_SYMBOL) == _Symbol)
+                 {
+                  ulong posTicket = HistoryDealGetInteger(dealTicket, DEAL_POSITION_ID);
+                  ProcessTradeClosure(posTicket, dealTicket);
+                 }
+              }
+           }
+        }
+     }
+     
+   lastHistoryCheckTime = now;
+   GlobalVariableSet(gvarHistory, (double)lastHistoryCheckTime);
+  }
+
+//+------------------------------------------------------------------+
+//| Process trade closure and write to CSV                           |
+//+------------------------------------------------------------------+
+void ProcessTradeClosure(ulong posTicket, ulong exitDealTicket)
+  {
+   string pattern = "Unknown";
+   double entryPrice = 0;
+   datetime entryTime = 0;
+   double rr = RiskReward;
+   string session = "Unknown";
+   int spread = 0;
+   double slDist = 0;
+   double tpDist = 0;
+   
+   // Try to find in activeTrades memory
+   int foundIdx = -1;
+   for(int i = 0; i < ArraySize(activeTrades); i++)
+     {
+      if(activeTrades[i].ticket == posTicket)
+        {
+         pattern = activeTrades[i].pattern;
+         entryPrice = activeTrades[i].entryPrice;
+         entryTime = activeTrades[i].entryTime;
+         rr = activeTrades[i].rr;
+         session = activeTrades[i].session;
+         spread = activeTrades[i].spread;
+         slDist = activeTrades[i].slDistance;
+         tpDist = activeTrades[i].tpDistance;
+         foundIdx = i;
+         break;
+        }
+     }
+     
+   // Fallback to history if not in memory (e.g. EA was restarted)
+   if(foundIdx == -1)
+     {
+      if(HistorySelectByPosition(posTicket))
+        {
+         for(int j = 0; j < HistoryDealsTotal(); j++)
+           {
+            ulong dt = HistoryDealGetTicket(j);
+            if(HistoryDealGetInteger(dt, DEAL_ENTRY) == DEAL_ENTRY_IN)
+              {
+               entryPrice = HistoryDealGetDouble(dt, DEAL_PRICE);
+               entryTime = (datetime)HistoryDealGetInteger(dt, DEAL_TIME);
+               session = GetSession(entryTime);
+               ulong orderTicket = HistoryDealGetInteger(dt, DEAL_ORDER);
+               if(orderTicket > 0)
+                 {
+                  pattern = HistoryOrderGetString(orderTicket, ORDER_COMMENT);
+                  double sl = HistoryOrderGetDouble(orderTicket, ORDER_SL);
+                  double tp = HistoryOrderGetDouble(orderTicket, ORDER_TP);
+                  if(sl > 0) slDist = MathAbs(entryPrice - sl);
+                  if(tp > 0) tpDist = MathAbs(entryPrice - tp);
+                 }
+               break;
+              }
+           }
+        }
+     }
+     
+   double exitPrice = HistoryDealGetDouble(exitDealTicket, DEAL_PRICE);
+   datetime exitTime = (datetime)HistoryDealGetInteger(exitDealTicket, DEAL_TIME);
+   double profit = HistoryDealGetDouble(exitDealTicket, DEAL_PROFIT) + HistoryDealGetDouble(exitDealTicket, DEAL_SWAP) + HistoryDealGetDouble(exitDealTicket, DEAL_COMMISSION);
+   string outcome = (profit > 0) ? "Win" : (profit < 0 ? "Loss" : "BreakEven");
+   
+   WriteToCSV(posTicket, pattern, entryTime, exitTime, entryPrice, exitPrice, rr, session, spread, slDist, tpDist, outcome, profit);
+   
+   // Remove from activeTrades memory
+   if(foundIdx != -1)
+     {
+      for(int i = foundIdx; i < ArraySize(activeTrades) - 1; i++)
+        {
+         activeTrades[i] = activeTrades[i+1];
+        }
+      ArrayResize(activeTrades, ArraySize(activeTrades) - 1);
+     }
+  }
+
+//+------------------------------------------------------------------+
+//| Write details to CSV                                             |
+//+------------------------------------------------------------------+
+void WriteToCSV(ulong ticket, string pattern, datetime entryTime, datetime exitTime, 
+                double entryPrice, double exitPrice, double rr, string session, 
+                int spread, double slDist, double tpDist, string outcome, double profit)
+  {
+   string filename = "BlackCrows_Trades.csv";
+   int handle = FileOpen(filename, FILE_CSV|FILE_READ|FILE_WRITE|FILE_ANSI, ",");
+   if(handle != INVALID_HANDLE)
+     {
+      if(FileSize(handle) == 0)
+        {
+         FileWrite(handle, "Ticket", "Pattern", "EntryTime", "ExitTime", "EntryPrice", "ExitPrice", 
+                           "RR", "Session", "Spread", "SL_Distance", "TP_Distance", "Outcome", "Profit");
+        }
+      FileSeek(handle, 0, SEEK_END);
+      FileWrite(handle, IntegerToString(ticket), pattern, TimeToString(entryTime), TimeToString(exitTime),
+                DoubleToString(entryPrice, _Digits), DoubleToString(exitPrice, _Digits),
+                DoubleToString(rr, 2), session, IntegerToString(spread),
+                DoubleToString(slDist, _Digits), DoubleToString(tpDist, _Digits),
+                outcome, DoubleToString(profit, 2));
+      FileClose(handle);
+      Print("Trade ", ticket, " logged to CSV successfully. Outcome: ", outcome, " Profit: ", profit);
+     }
+   else
+     {
+      Print("Failed to open CSV for writing. Error: ", GetLastError());
+     }
+  }
+
+
