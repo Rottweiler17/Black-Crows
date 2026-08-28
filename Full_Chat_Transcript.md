@@ -781,3 +781,18 @@ so from today everyday i chat with you should be updated everytime...got it ?
      * **Gold 1M Cent Account (100k Cent / $1,000 USD):** `EVERY_SIGNAL`, 1,000 Cent risk, `LotSizeMultiplier = 0.01`, `InvertTrades = true`, `MaxLots = 5.0` -> **+$4,106.72 USD Net Profit**.
      * **Total Monthly Expected Net Profit:** **+$23,357.94 USD IN HAND** (+1,167% return in 28 days!).
 
+---
+
+## Session Log: August 29, 2026 - 2-Candle Pattern Feature Implementation
+
+* **User Directive:** Add configurable support for 2-candle patterns (Two White Soldiers / Two Black Crows) in addition to 3-candle patterns, preserving all existing risk management, lot calculation, virtual SL/TP, and trade copier compatibility.
+* **Work Completed:**
+  1. **Source Code Enhancement ([ThreeBlackCrowsEA.mq5](file:///d:/Trading/Entry%20Model%20Bot/Black%20Crows/ThreeBlackCrowsEA.mq5)):**
+     * Added `EnumCandleCount` (`CANDLE_COUNT_2 = 2`, `CANDLE_COUNT_3 = 3`).
+     * Added input `PatternCandleCount` defaulting to `CANDLE_COUNT_2`.
+     * Upgraded `DetectBullishPattern` and `DetectBearishPattern` for dynamic $N$-bar validation with strict higher/lower closes and doji filtering.
+     * Dynamic `CalculateStopLoss` spanning the lowest low / highest high across $N$ pattern bars + `SL_Buffer_Points`.
+     * Dynamic trade comments, dashboard labels, and CSV logging.
+  2. **Compilation & Deployment:**
+     * MetaEditor64 compilation completed with `0 errors, 0 warnings`.
+     * Deployed updated `BlackCrows.ex5` and `ThreeBlackCrowsEA.ex5` across all 6 MT5 terminals on the system.

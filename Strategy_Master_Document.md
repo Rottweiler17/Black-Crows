@@ -6,9 +6,14 @@ This document serves as the master specification, research archive, mathematical
 ---
 
 ## 1. The Core Strategy (The Inverse Edge)
-The underlying concept relies on the fact that the **Three Black Crows / Three White Soldiers** pattern on low-timeframe Forex pairs (M1, M3, M5) frequently signals **exhaustion spikes or institutional liquidity sweeps** (fake breakouts) that immediately reverse.
+The underlying concept relies on the fact that the **Two/Three Black Crows & Two/Three White Soldiers** patterns on low-timeframe Forex pairs (M1, M3, M5) frequently signal **exhaustion spikes or institutional liquidity sweeps** (fake breakouts) that immediately reverse.
 
 By running the EA on a Demo account (Master) and using a local Trade Copier (FX Blue) to instantly **inverse** the trades onto a Live account (Receiver), you transform a mathematically proven losing strategy into a highly profitable **Mean-Reversion Machine**.
+
+The EA features a configurable **Pattern Candle Count (2 or 3 candles)**:
+* **2-Candle Mode (`CANDLE_COUNT_2`):** Captures high-momentum 2-candle exhaustion breakouts with faster trigger turnaround.
+* **3-Candle Mode (`CANDLE_COUNT_3`):** The traditional Three Black Crows / Three White Soldiers pattern.
+
 
 ---
 

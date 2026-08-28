@@ -2,9 +2,10 @@
 $sourceMq5 = "d:\Trading\Entry Model Bot\Black Crows\ThreeBlackCrowsEA.mq5"
 $compiler = "C:\Program Files\Vantage International MT5\MetaEditor64.exe"
 $logPath = "d:\Trading\Entry Model Bot\Black Crows\compile.log"
+$incPath = "C:\Users\nagar\AppData\Roaming\MetaQuotes\Terminal\056E42FAFD7E87C95919E1A6431CD090\MQL5"
 
 Write-Host "Running MetaEditor compilation on $sourceMq5..."
-Start-Process -FilePath $compiler -ArgumentList "/compile:`"$sourceMq5`" /log:`"$logPath`"" -Wait -NoNewWindow
+Start-Process -FilePath $compiler -ArgumentList "/compile:`"$sourceMq5`" /inc:`"$incPath`" /log:`"$logPath`"" -Wait -NoNewWindow
 
 $localEx5 = "d:\Trading\Entry Model Bot\Black Crows\ThreeBlackCrowsEA.ex5"
 $localBlackCrows = "d:\Trading\Entry Model Bot\Black Crows\BlackCrows.ex5"

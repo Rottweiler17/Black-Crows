@@ -23,16 +23,26 @@ enum TradeMode
 };
 
 //==============================
+// Pattern Candle Count Enum
+//==============================
+enum EnumCandleCount
+{
+   CANDLE_COUNT_2 = 2,  // 2 Candles (Two Soldiers / Two Crows)
+   CANDLE_COUNT_3 = 3   // 3 Candles (Three Soldiers / Three Crows)
+};
+
+//==============================
 // Risk Management Inputs
 //==============================
 input double RiskUSD = 100.0;             // Risk per Trade (USD)
 input double RiskReward = 2.0;            // Risk : Reward Ratio
-input int SL_Buffer_Points = 50;          // SL Buffer (Points)
+input int SL_Buffer_Points = 0;           // SL Buffer (Points)
 
 //==============================
 // Trading Inputs
 //==============================
 input ENUM_TIMEFRAMES TradeTimeframe = PERIOD_CURRENT; // Trading Timeframe
+input EnumCandleCount PatternCandleCount = CANDLE_COUNT_2; // Pattern Candle Count (2 or 3 Candles)
 input TradeMode Trade_Mode = EVERY_SIGNAL;             // Trading Mode
 input bool RestrictOneTradeAtATime = false;            // Restrict Max 1 Active Position (All Sides)
 input bool EnableBuy = true;                           // Enable BUY Signals
@@ -367,20 +377,29 @@ void ProcessSignals()
          return;
      }
 
-   double open[3], high[3], low[3], close[3];
+   int candleCount = (int)PatternCandleCount;
+   if(candleCount < 2) candleCount = 2;
+
+   double open[], high[], low[], close[];
+   ArrayResize(open, candleCount);
+   ArrayResize(high, candleCount);
+   ArrayResize(low, candleCount);
+   ArrayResize(close, candleCount);
    
-   // Array is populated oldest to newest: open[0] is oldest, open[2] is newest CLOSED bar
-   if(CopyOpen(_Symbol, timeframe, 1, 3, open) < 3 ||
-      CopyHigh(_Symbol, timeframe, 1, 3, high) < 3 ||
-      CopyLow(_Symbol, timeframe, 1, 3, low) < 3 ||
-      CopyClose(_Symbol, timeframe, 1, 3, close) < 3)
+   // Array is populated oldest to newest: open[0] is oldest, open[candleCount-1] is newest CLOSED bar
+   if(CopyOpen(_Symbol, timeframe, 1, candleCount, open) < candleCount ||
+      CopyHigh(_Symbol, timeframe, 1, candleCount, high) < candleCount ||
+      CopyLow(_Symbol, timeframe, 1, candleCount, low) < candleCount ||
+      CopyClose(_Symbol, timeframe, 1, candleCount, close) < candleCount)
      {
       Print("Failed to copy price data");
       return;
      }
 
+   int newestIdx = candleCount - 1;
+
    // Reset opposite candle wait flags based on the most recently closed candle
-   if(close[2] > open[2])
+   if(close[newestIdx] > open[newestIdx])
      {
       if(wait_for_bullish)
         {
@@ -388,7 +407,7 @@ void ProcessSignals()
          GlobalVariableSet(gvarWaitBullish, 0);
         }
      }
-   else if(close[2] < open[2])
+   else if(close[newestIdx] < open[newestIdx])
      {
       if(wait_for_bearish)
         {
@@ -397,12 +416,15 @@ void ProcessSignals()
         }
      }
 
-   if(EnableBuy && !wait_for_bearish && DetectThreeWhiteSoldiers(open, close))
+   string buyPatternName = (candleCount == 2) ? "TwoWhiteSoldiers" : "ThreeWhiteSoldiers";
+   string sellPatternName = (candleCount == 2) ? "TwoBlackCrows" : "ThreeBlackCrows";
+
+   if(EnableBuy && !wait_for_bearish && DetectBullishPattern(open, close, candleCount))
      {
       if(CanOpenTrade(POSITION_TYPE_BUY))
         {
          double normal_entry = symInfo.Ask();
-         double normal_sl = CalculateStopLoss(POSITION_TYPE_BUY, normal_entry, low);
+         double normal_sl = CalculateStopLoss(POSITION_TYPE_BUY, normal_entry, low, candleCount);
          double normal_tp = CalculateTakeProfit(POSITION_TYPE_BUY, normal_entry, normal_sl);
          
          double lot = CalculateLotSize(normal_entry, normal_sl);
@@ -412,9 +434,9 @@ void ProcessSignals()
             return;
            }
            
-         if(OpenTrade(POSITION_TYPE_BUY, lot, normal_entry, normal_sl, normal_tp, "ThreeWhiteSoldiers"))
+         if(OpenTrade(POSITION_TYPE_BUY, lot, normal_entry, normal_sl, normal_tp, buyPatternName))
            {
-            LogTradeEntry(trade.ResultOrder(), "ThreeWhiteSoldiers", normal_entry, normal_sl, normal_tp);
+            LogTradeEntry(trade.ResultOrder(), buyPatternName, normal_entry, normal_sl, normal_tp);
             lastProcessedBarTime = currentBarTime;
             GlobalVariableSet(gvarName, (double)lastProcessedBarTime);
             wait_for_bearish = true;
@@ -423,12 +445,12 @@ void ProcessSignals()
            }
         }
      }
-   else if(EnableSell && !wait_for_bullish && DetectThreeBlackCrows(open, close))
+   else if(EnableSell && !wait_for_bullish && DetectBearishPattern(open, close, candleCount))
      {
       if(CanOpenTrade(POSITION_TYPE_SELL))
         {
          double normal_entry = symInfo.Bid();
-         double normal_sl = CalculateStopLoss(POSITION_TYPE_SELL, normal_entry, high);
+         double normal_sl = CalculateStopLoss(POSITION_TYPE_SELL, normal_entry, high, candleCount);
          double normal_tp = CalculateTakeProfit(POSITION_TYPE_SELL, normal_entry, normal_sl);
          
          double lot = CalculateLotSize(normal_entry, normal_sl);
@@ -438,9 +460,9 @@ void ProcessSignals()
             return;
            }
            
-         if(OpenTrade(POSITION_TYPE_SELL, lot, normal_entry, normal_sl, normal_tp, "ThreeBlackCrows"))
+         if(OpenTrade(POSITION_TYPE_SELL, lot, normal_entry, normal_sl, normal_tp, sellPatternName))
            {
-            LogTradeEntry(trade.ResultOrder(), "ThreeBlackCrows", normal_entry, normal_sl, normal_tp);
+            LogTradeEntry(trade.ResultOrder(), sellPatternName, normal_entry, normal_sl, normal_tp);
             lastProcessedBarTime = currentBarTime;
             GlobalVariableSet(gvarName, (double)lastProcessedBarTime);
             wait_for_bullish = true;
@@ -452,40 +474,57 @@ void ProcessSignals()
   }
 
 //+------------------------------------------------------------------+
-//| Detect Three White Soldiers pattern                              |
+//| Detect Bullish Pattern (Two or Three White Soldiers)             |
 //+------------------------------------------------------------------+
-bool DetectThreeWhiteSoldiers(double &open[], double &close[])
+bool DetectBullishPattern(double &open[], double &close[], int count)
   {
-   // Array: [0] Oldest (Candle 3), [1] Middle (Candle 2), [2] Newest (Candle 1)
-   for(int i = 0; i < 3; i++)
+   // Array: [0] Oldest -> [count-1] Newest
+   for(int i = 0; i < count; i++)
      {
       // Must be strictly bullish. This condition naturally rejects Open == Close (Dojis)
       if(close[i] <= open[i]) return false; 
      }
 
-   // Consecutive higher closes
-   if(close[1] <= close[0]) return false;
-   if(close[2] <= close[1]) return false;
+   // Consecutive strictly higher closes
+   for(int i = 1; i < count; i++)
+     {
+      if(close[i] <= close[i-1]) return false;
+     }
 
    return true;
   }
 
 //+------------------------------------------------------------------+
-//| Detect Three Black Crows pattern                                 |
+//| Detect Bearish Pattern (Two or Three Black Crows)                |
 //+------------------------------------------------------------------+
-bool DetectThreeBlackCrows(double &open[], double &close[])
+bool DetectBearishPattern(double &open[], double &close[], int count)
   {
-   for(int i = 0; i < 3; i++)
+   for(int i = 0; i < count; i++)
      {
       // Must be strictly bearish. This condition naturally rejects Open == Close (Dojis)
       if(close[i] >= open[i]) return false;
      }
 
-   // Consecutive lower closes
-   if(close[1] >= close[0]) return false;
-   if(close[2] >= close[1]) return false;
+   // Consecutive strictly lower closes
+   for(int i = 1; i < count; i++)
+     {
+      if(close[i] >= close[i-1]) return false;
+     }
 
    return true;
+  }
+
+//+------------------------------------------------------------------+
+//| Legacy Aliases for Three-Candle Pattern Detection                |
+//+------------------------------------------------------------------+
+bool DetectThreeWhiteSoldiers(double &open[], double &close[])
+  {
+   return DetectBullishPattern(open, close, 3);
+  }
+
+bool DetectThreeBlackCrows(double &open[], double &close[])
+  {
+   return DetectBearishPattern(open, close, 3);
   }
 
 //+------------------------------------------------------------------+
@@ -505,15 +544,19 @@ double GetMinDistance()
 //+------------------------------------------------------------------+
 //| Calculate Stop Loss                                              |
 //+------------------------------------------------------------------+
-double CalculateStopLoss(ENUM_POSITION_TYPE type, double entryPrice, double &extremes[])
+double CalculateStopLoss(ENUM_POSITION_TYPE type, double entryPrice, double &extremes[], int count)
   {
    double sl = 0;
    double minDistance = GetMinDistance();
    
    if(type == POSITION_TYPE_BUY)
      {
-      // Lowest Low of the 3 candles - SL_Buffer_USD
-      double lowest = MathMin(extremes[0], MathMin(extremes[1], extremes[2]));
+      // Lowest Low of the pattern candles - SL_Buffer_Points
+      double lowest = extremes[0];
+      for(int i = 1; i < count; i++)
+        {
+         if(extremes[i] < lowest) lowest = extremes[i];
+        }
       sl = lowest - (SL_Buffer_Points * _Point);
       
       // Enforce broker minimum distance (for BUY, order closes at Bid)
@@ -522,8 +565,12 @@ double CalculateStopLoss(ENUM_POSITION_TYPE type, double entryPrice, double &ext
      }
    else if(type == POSITION_TYPE_SELL)
      {
-      // Highest High of the 3 candles + SL_Buffer_USD
-      double highest = MathMax(extremes[0], MathMax(extremes[1], extremes[2]));
+      // Highest High of the pattern candles + SL_Buffer_Points
+      double highest = extremes[0];
+      for(int i = 1; i < count; i++)
+        {
+         if(extremes[i] > highest) highest = extremes[i];
+        }
       sl = highest + (SL_Buffer_Points * _Point);
       
       // Enforce broker minimum distance (for SELL, order closes at Ask)
@@ -754,8 +801,9 @@ void UpdateDashboard(int lastPattern = 0)
    ObjectSetString(0, "lbl_BuyCount", OBJPROP_TEXT, StringFormat("Open BUY Count: %d", buyCount));
    ObjectSetString(0, "lbl_SellCount", OBJPROP_TEXT, StringFormat("Open SELL Count: %d", sellCount));
    
-   if(lastPattern == 1) ObjectSetString(0, "lbl_LastPattern", OBJPROP_TEXT, "Last Pattern: Three White Soldiers (BUY)");
-   else if(lastPattern == 2) ObjectSetString(0, "lbl_LastPattern", OBJPROP_TEXT, "Last Pattern: Three Black Crows (SELL)");
+   string candlePatternStr = (PatternCandleCount == CANDLE_COUNT_2) ? "2-Candle" : "3-Candle";
+   if(lastPattern == 1) ObjectSetString(0, "lbl_LastPattern", OBJPROP_TEXT, "Last Pattern: " + candlePatternStr + " White Soldiers (BUY)");
+   else if(lastPattern == 2) ObjectSetString(0, "lbl_LastPattern", OBJPROP_TEXT, "Last Pattern: " + candlePatternStr + " Black Crows (SELL)");
    
    if(EnableNewsFilter)
      {

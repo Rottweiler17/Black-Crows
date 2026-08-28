@@ -47,9 +47,11 @@ When you start a new chat, simply send:
 
 4. **Phase 2 Next Stage Roadmap & Optimization Plan:**
    * **Multi-Pair Portfolio Expansion:** Deploy EURUSD M3 (73.4% win rate) & AUDUSD M3 (65% Asian session dominance) alongside XAUUSD M3.
-   * **EA Code Enhancements (`ThreeBlackCrowsEA.mq5`):** Add built-in Friday 18:00 cutoff, rollover spread filter, and news pause directly into MQL5 code.
-   * **Automated Weekly Forward-Test Audit Dashboard:** Script automated Friday 18:00 PnL, win rate, and commission drag audits.
-   * **Account Sizing & Scaling Plan:** Define milestone-based equity compounding rules ($1k Cent -> $5k Cent -> $25k RAW ECN Live).
+5. **2-Candle & 3-Candle Configurable Engine (August 2026):**
+   * Added `input EnumCandleCount PatternCandleCount = CANDLE_COUNT_2;` into [ThreeBlackCrowsEA.mq5](file:///d:/Trading/Entry%20Model%20Bot/Black%20Crows/ThreeBlackCrowsEA.mq5).
+   * Supports both **2-Candle** (Two Soldiers / Two Crows) and **3-Candle** (Three Soldiers / Three Crows) momentum patterns.
+   * Dynamically adapts price buffers, pattern validation, extreme SL point calculation, dashboard display, and CSV trade logs.
+   * Successfully compiled with 0 errors and deployed binaries across all 6 MT5 terminals on the system.
 
 ---
 
@@ -65,8 +67,9 @@ When you start a new chat, simply send:
 * 📈 **Weekly Audit Report:** [Weekly_Audit_Report.md](file:///d:/Trading/Entry%20Model%20Bot/Black%20Crows/Weekly_Audit_Report.md)
 * 🛡️ **Capital Scaling Matrix:** [Capital_Scaling_Matrix.md](file:///d:/Trading/Entry%20Model%20Bot/Black%20Crows/Capital_Scaling_Matrix.md)
 * ⚙️ **Compiled EA Binary:** `BlackCrows.ex5` (Compiled executable binary - Updated across all MT5 terminals)
-* 💻 **MQL5 EA Source Code:** [ThreeBlackCrowsEA.mq5](file:///d:/Trading/Entry%20Model%20Bot/Black%20Crows/ThreeBlackCrowsEA.mq5) (Includes Custom Start/End Hours Per Session & Retention Auto-Scaling Engine)
+* 💻 **MQL5 EA Source Code:** [ThreeBlackCrowsEA.mq5](file:///d:/Trading/Entry%20Model%20Bot/Black%20Crows/ThreeBlackCrowsEA.mq5) (Includes 2-Candle / 3-Candle Engine, Custom Start/End Hours & Retention Auto-Scaling)
 * 📑 **Multi-Pair Receiver Presets:**
   * [Receiver_EURUSD_M3_RR2.0.set](file:///d:/Trading/Entry%20Model%20Bot/Black%20Crows/Receiver_EURUSD_M3_RR2.0.set) (`CHANNEL_1`)
   * [Receiver_AUDUSD_M3_RR2.0.set](file:///d:/Trading/Entry%20Model%20Bot/Black%20Crows/Receiver_AUDUSD_M3_RR2.0.set) (`CHANNEL_2`)
   * [Receiver_XAUUSD_M3_RR2.0.set](file:///d:/Trading/Entry%20Model%20Bot/Black%20Crows/Receiver_XAUUSD_M3_RR2.0.set) (`CHANNEL_3`)
+
