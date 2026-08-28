@@ -43,8 +43,11 @@ foreach ($file in $excelFiles) {
             $profit = [double]($parts[10].Replace(" ", "").Replace("`t", ""))
             $vol = [double]($parts[5].Replace(" ", "").Replace("`t", ""))
             
-            # Drag calculation ($6 comm per lot, 0.1 pips slippage = $1 per lot)
-            $drag = ($vol * 6.00) + ($vol * 1.00)
+            $symbolName = $parts[2]
+            $commRate = if ($symbolName -like "*XAU*" -or $symbolName -like "*GOLD*") { 7.00 } else { 6.00 }
+            
+            # Drag calculation ($7/lot for XAUUSD, $6/lot for Forex + 0.1 pips slippage = $1 per lot)
+            $drag = ($vol * $commRate) + ($vol * 1.00)
             
             # Inverse calculation
             $inverseGross = -$profit

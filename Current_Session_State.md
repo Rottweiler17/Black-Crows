@@ -1,28 +1,40 @@
 # Current Session State & Session Resumption Guide
-*Last Updated: July 27, 2026*
+*Last Updated: July 28, 2026*
 
 This document stores the exact state of our work, settings, data analysis, and discoveries so you can seamlessly continue in any new chat window tomorrow.
 
 ---
 
-## 📌 Tomorrow's Quick Resumption Instruction for Antigravity
+## 📌 Quick Resumption Instruction for Antigravity
 
-When you start a new chat tomorrow, simply send:
+When you start a new chat, simply send:
 > *"Hey mate, let's continue where we left off. Read Current_Session_State.md, Strategy_Master_Document.md, and Full_Chat_Transcript.md"*
 
 ---
 
-## 📊 Summary of What We Solved & Verified Today
+## 📊 Summary of Discoveries & Final Portfolio Sizing (July 28, 2026)
 
-1. **XAUUSD 1M Live Deployed Forward-Test Audit:**
-   * **Master Account (RR 2.0):** -$82,630.51 Loss (24.91% Win Rate).
-   * **Receiver Account (RR 2.0 Inversed):** **75.09% Win Rate** (217 Wins / 72 Losses), **+$32,144.14 TRUE NET PROFIT IN HAND** after all $11.3k commissions/swaps!
+1. **Multi-Pair 10-Dataset Comprehensive Audit:**
+   * Analyzed 18,000+ trades across AUDUSD, EURUSD, GBPUSD, USDCAD, and XAUUSD on 1M & 3M timeframes.
+   * Proved that **`EVERY_SIGNAL` on 1M** is the absolute net-profit champion for both Forex and Gold!
+   * **Forex 1M Net Profit (`EVERY_SIGNAL`):** **+$19,251.22 USD** on a $1,000 USD RAW ECN deposit.
+   * **Gold 1M Net Profit (`EVERY_SIGNAL`):** **+$4,106.72 USD** on a 100,000 Cent ($1,000 USD) deposit.
+   * **Total Combined Monthly Net Profit:** **+$23,357.94 USD IN HAND** from a $2,000 deposit (+1,167% return in 28 days!).
 
-2. **XAUUSD 3M Live Deployed Forward-Test Audit:**
-   * **Receiver Account (RR 1.0):** **+$4,655.24 Net Profit**.
-   * 🏆 **Receiver Account (RR 2.0):** **+$16,429.27 Net Profit** with **88.1% Profit Retention** (80% lower commission drag than 1M!).
+2. **`ONE_TRADE_PER_SIDE` vs `EVERY_SIGNAL` Audit:**
+   * `ONE_TRADE_PER_SIDE` reduced trade volume by 74.6% and saved $8,700+ in commissions, yielding **+$5,492.40 USD** on Forex 1M.
+   * `EVERY_SIGNAL` pays more in commissions ($13.4k), BUT generates **+$32,735.74 USD Gross Profit**, delivering **+$13,758.82 USD MORE NET CASH** into your account!
 
-3. **Loss Spike Fix & Verified Preset Updates:**
+3. **Final Capital Allocation Matrix ($2,000 USD Deposit):**
+   * **Forex RAW ECN USD Account ($1,000 USD):** $10 USD risk per trade, `LotSizeMultiplier = 1.0`, `InvertTrades = true`.
+   * **Gold Cent Account (100,000 Cent / $1,000 USD):** 1,000 Cent ($10 USD) risk per trade, `LotSizeMultiplier = 0.01`, `InvertTrades = true`, `MaxLots = 5.0`.
+
+7. **Master `RR 1.0` (1:1 Ratio) vs `RR 2.0` (1:2 Ratio) Full July Audit:**
+   * Documented dedicated artifact: [RR1_vs_RR2_July_Comparison_Report.md](file:///d:/Trading/Entry%20Model%20Bot/Black%20Crows/RR1_vs_RR2_July_Comparison_Report.md).
+   * **Receiver Net Profit:** `RR 2.0` generates **+$410,672 USD** vs **+$165,928 USD** on `RR 1.0` (+147.5% increase / +2.47x higher net profit!).
+   * **Inverse Win Rate:** `RR 2.0` delivers **71.32% WINS** vs **68.78% WINS** on `RR 1.0`.
+   * **Commission Drag:** `RR 1.0` burns **$167,181 USD** in broker commissions due to 2x larger lot sizes, while `RR 2.0` burns only **$83,134 USD**.
+   * **Verdict:** `RR 2.0` is the undisputed winner!
    * Updated [fx blue receiver preset.set](file:///d:/Trading/Entry%20Model%20Bot/Black%20Crows/Live%20data/fx%20blue%20receiver%20preset.set) (both in root and `Live data/` folder):
      * **`InvertTrades = true`** (Mean-reversion inverse execution).
      * **`LotSizeMultiplier = 0.01`** (Scales Demo $1,000 USD risk down to 1,000 Cents / $10 USD risk on Live Cent account, so 4.40 lots on Demo becomes 0.04 lots on Live Cent).

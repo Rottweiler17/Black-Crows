@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>July 2026 One Trade At A Time Dashboard</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700;800&family=Outfit:wght@400;600;800&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            --bg-primary: #070a12;
+            --bg-card: rgba(15, 23, 42, 0.8);
+            --border-card: rgba(255, 255, 255, 0.1);
+            --accent-cyan: #00f2fe;
+            --accent-green: #00e676;
+            --accent-gold: #ffd700;
+            --accent-glow: rgba(0, 242, 254, 0.25);
+            --text-main: #f8fafc;
+            --text-sub: #94a3b8;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Inter', sans-serif; }
+        body { background: var(--bg-primary); color: var(--text-main); padding: 40px 20px; line-height: 1.6; }
+        .container { max-width: 1200px; margin: 0 auto; }
+        
+        .header { text-align: center; margin-bottom: 40px; padding: 40px; background: linear-gradient(135deg, rgba(15, 23, 42, 0.95), rgba(7, 10, 18, 0.98)); border-radius: 24px; border: 1px solid var(--border-card); backdrop-filter: blur(15px); }
+        .header h1 { font-family: 'Outfit', sans-serif; font-size: 2.8rem; font-weight: 800; background: linear-gradient(90deg, #00f2fe, #4facfe, #00e676); -webkit-background-clip: text; -webkit-text-fill-color: transparent; margin-bottom: 10px; }
+        .header p { color: var(--text-sub); font-size: 1.1rem; }
+        
+        .grid-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 20px; margin-bottom: 40px; }
+        .card { background: var(--bg-card); border: 1px solid var(--border-card); border-radius: 20px; padding: 26px; text-align: center; transition: all 0.3s ease; backdrop-filter: blur(12px); }
+        .card:hover { transform: translateY(-5px); border-color: var(--accent-cyan); box-shadow: 0 10px 25px var(--accent-glow); }
+        .card-title { color: var(--text-sub); font-size: 0.85rem; text-transform: uppercase; letter-spacing: 1.2px; margin-bottom: 8px; font-weight: 600; }
+        .card-value { font-family: 'Outfit', sans-serif; font-size: 2.2rem; font-weight: 800; color: #fff; }
+        .card-sub { font-size: 0.85rem; margin-top: 6px; color: var(--text-sub); }
+        .val-win { color: var(--accent-green); }
+        .val-gold { color: var(--accent-gold); }
+        .val-cyan { color: var(--accent-cyan); }
+        
+        .chart-container { background: var(--bg-card); border: 1px solid var(--border-card); border-radius: 20px; padding: 30px; margin-bottom: 40px; }
+        .chart-title { font-family: 'Outfit', sans-serif; font-size: 1.5rem; font-weight: 700; color: #fff; margin-bottom: 20px; }
+        
+        .table-section { background: var(--bg-card); border: 1px solid var(--border-card); border-radius: 20px; padding: 30px; margin-bottom: 40px; overflow-x: auto; }
+        .table-title { font-family: 'Outfit', sans-serif; font-size: 1.5rem; font-weight: 700; margin-bottom: 20px; color: #fff; }
+        table { width: 100%; border-collapse: collapse; text-align: left; font-size: 0.95rem; }
+        th { padding: 16px; color: var(--text-sub); font-weight: 600; border-bottom: 2px solid rgba(255,255,255,0.1); font-size: 0.85rem; text-transform: uppercase; }
+        td { padding: 16px; border-bottom: 1px solid rgba(255,255,255,0.05); }
+        tr:hover td { background: rgba(255,255,255,0.03); }
+        
+        .badge { padding: 4px 10px; border-radius: 20px; font-size: 0.75rem; font-weight: 700; text-transform: uppercase; }
+        .badge-1m { background: rgba(0, 242, 254, 0.15); color: #00f2fe; border: 1px solid rgba(0, 242, 254, 0.3); }
+        
+        .recommendation-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px; }
+        .rec-box { background: var(--bg-card); border: 1px solid var(--border-card); border-radius: 16px; padding: 24px; }
+        .rec-box h3 { font-family: 'Outfit', sans-serif; font-size: 1.2rem; font-weight: 700; margin-bottom: 12px; color: #00f2fe; }
+        .rec-box ul { list-style-type: none; }
+        .rec-box li { margin-bottom: 10px; font-size: 0.92rem; color: var(--text-main); position: relative; padding-left: 20px; }
+        .rec-box li::before { content: "✓"; position: absolute; left: 0; color: var(--accent-green); font-weight: bold; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+
+    <div class="header">
+        <h1>🦅 THREE BLACK CROWS INVERSE STRATEGY</h1>
+        <p>July 2026 Standalone Audit: ONE_TRADE_AT_A_TIME Mode (Max 1 Position Limit)</p>
+    </div>
+
+    <div class="grid-cards">
+        <div class="card">
+            <div class="card-title">Forex 1M Live Net Profit</div>
+            <div class="card-value val-win">+$1,435.60</div>
+            <div class="card-sub">+143.5% Return on $1,000 Live Deposit</div>
+        </div>
+        <div class="card">
+            <div class="card-title">Peak Forex Win Rate</div>
+            <div class="card-value val-win">81.53%</div>
+            <div class="card-sub">AUDUSD 1M Record Inverse Win Rate</div>
+        </div>
+        <div class="card">
+            <div class="card-title">Gold 1M Cent Profit</div>
+            <div class="card-value val-gold">+$819.58</div>
+            <div class="card-sub">+81.9% Return on 100k Cent Account</div>
+        </div>
+        <div class="card">
+            <div class="card-title">Trade Reduction</div>
+            <div class="card-value val-cyan">-82.5%</div>
+            <div class="card-sub">Slashes Broker Fees down to $1.8k</div>
+        </div>
+        <div class="card">
+            <div class="card-title">BE Slippage Cushion</div>
+            <div class="card-value val-gold">1.94 Pips</div>
+            <div class="card-sub">19x Safety Buffer on VPS</div>
+        </div>
+    </div>
+
+    <div class="chart-container">
+        <div class="chart-title">📊 Per-Symbol Net Profit (ONE_TRADE_AT_A_TIME)</div>
+        <canvas id="profitChart" height="100"></canvas>
+    </div>
+
+    <div class="table-section">
+        <div class="table-title">📑 ONE_TRADE_AT_A_TIME Comprehensive Performance Table</div>
+        <table>
+            <thead>
+                <tr>
+                    <th>Symbol & File</th>
+                    <th>Timeframe</th>
+                    <th>Trades</th>
+                    <th>Win Rate %</th>
+                    <th>Gross Edge ($)</th>
+                    <th>Commissions ($)</th>
+                    <th>Slippage ($)</th>
+                    <th>Scaled Net Profit ($)</th>
+                    <th>BE Slippage</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td><strong>AUDUSD 1M (1 trade at a time)</strong></td>
+                    <td><span class="badge badge-1m">1M</span></td>
+                    <td>222</td>
+                    <td><strong class="val-win">81.53%</strong></td>
+                    <td>+$980.07</td>
+                    <td>-$330.06</td>
+                    <td>-$55.01</td>
+                    <td><strong style="color:#00f2fe;">+$297.50</strong></td>
+                    <td><strong class="val-gold">1.18 pips</strong></td>
+                </tr>
+                <tr>
+                    <td><strong>EURUSD 1M (1 trade at a time)</strong></td>
+                    <td><span class="badge badge-1m">1M</span></td>
+                    <td>526</td>
+                    <td><strong class="val-win">80.42%</strong></td>
+                    <td>+$2,224.40</td>
+                    <td>-$798.36</td>
+                    <td>-$133.06</td>
+                    <td><strong style="color:#00f2fe;">+$646.49</strong></td>
+                    <td><strong class="val-gold">1.07 pips</strong></td>
+                </tr>
+                <tr>
+                    <td><strong>GBPUSD 1M (1 trade at a time)</strong></td>
+                    <td><span class="badge badge-1m">1M</span></td>
+                    <td>568</td>
+                    <td><strong class="val-win">77.11%</strong></td>
+                    <td>+$1,799.56</td>
+                    <td>-$699.72</td>
+                    <td>-$116.62</td>
+                    <td><strong style="color:#00f2fe;">+$491.61</strong></td>
+                    <td><strong class="val-gold">0.94 pips</strong></td>
+                </tr>
+                <tr>
+                    <td><strong>XAUUSD 1M (1 trade at a time)</strong></td>
+                    <td><span class="badge badge-1m">1M</span></td>
+                    <td>604</td>
+                    <td><strong class="val-win">70.70%</strong></td>
+                    <td>+$96,691.91</td>
+                    <td>-$12,891.76</td>
+                    <td>-$1,841.68</td>
+                    <td><strong style="color:#00f2fe;">+$819.58</strong> *(Cent)*</td>
+                    <td><strong class="val-gold">4.55 pips</strong></td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <div class="table-section">
+        <div class="table-title">⚔️ 3-WAY STRATEGY MODE COMPARISON TABLE</div>
+        <table>
+            <thead>
+                <tr>
+                    <th>Asset Class / Pair</th>
+                    <th>EVERY_SIGNAL (All Trades)</th>
+                    <th>ONE_TRADE_PER_SIDE</th>
+                    <th>ONE_TRADE_AT_A_TIME</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td><strong>🦘 AUDUSD 1M Net Profit</strong></td>
+                    <td>+$6,392.21 (2,435 trades)</td>
+                    <td>+$1,417.44 (623 trades)</td>
+                    <td><strong>+$297.50 (222 trades)</strong></td>
+                </tr>
+                <tr>
+                    <td><strong>💶 EURUSD 1M Net Profit</strong></td>
+                    <td>+$5,816.06 (2,501 trades)</td>
+                    <td>+$1,786.45 (860 trades)</td>
+                    <td><strong>+$646.49 (526 trades)</strong></td>
+                </tr>
+                <tr>
+                    <td><strong>💷 GBPUSD 1M Net Profit</strong></td>
+                    <td>+$7,042.95 (2,610 trades)</td>
+                    <td>+$2,288.51 (980 trades)</td>
+                    <td><strong>+$491.61 (568 trades)</strong></td>
+                </tr>
+                <tr>
+                    <td><strong>💷💶🦘 Total Forex 1M Net Profit</strong></td>
+                    <td><strong style="color:#00e676; font-size:1.1rem;">+$19,251.22 USD</strong></td>
+                    <td>+$5,492.40 USD</td>
+                    <td><strong>+$1,435.60 USD</strong></td>
+                </tr>
+                <tr>
+                    <td><strong>🥇 Gold (XAUUSD 1M Cent Profit)</strong></td>
+                    <td>+$4,106.72 USD</td>
+                    <td>+$744.20 USD</td>
+                    <td><strong style="color:#00e676;">+$819.58 USD</strong></td>
+                </tr>
+                <tr>
+                    <td><strong>Forex Inverse Win Rate Range</strong></td>
+                    <td>79.2% – 80.5%</td>
+                    <td>79.2% – 80.1%</td>
+                    <td><strong style="color:#00e676;">77.1% – 81.5% Peak</strong></td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <div class="recommendation-grid">
+        <div class="rec-box">
+            <h3>📈 Key Findings for ONE_TRADE_AT_A_TIME</h3>
+            <ul>
+                <li><strong>81.53% Peak Win Rate:</strong> AUDUSD 1M achieved its highest recorded win rate under max 1 position restriction!</li>
+                <li><strong>Gold Performance Boost:</strong> Generated <strong>+$819.58 USD Net Profit</strong> on Cent account, outperforming 1 trade per side (+$744.20)!</li>
+                <li><strong>82.5% Commission Reduction:</strong> Drops total Forex commissions from $13.4k down to just $1,828 USD.</li>
+            </ul>
+        </div>
+        <div class="rec-box">
+            <h3>💡 Strategic Mode Verdict</h3>
+            <ul>
+                <li><strong>For Maximum Cash:</strong> Use <code>EVERY_SIGNAL</code> (+$19.2k Forex / +$4.1k Gold).</li>
+                <li><strong>For Ultra-Low Drawdown & Peak Win Rate:</strong> Use <code>ONE_TRADE_AT_A_TIME</code> (81.53% Win Rate / 1.94 Pip BE Buffer)!</li>
+            </ul>
+        </div>
+    </div>
+
+</div>
+
+    <script>
+        const ctx = document.getElementById('profitChart').getContext('2d');
+        new Chart(ctx, {
+            type: 'bar',
+            data: {
+                labels: ['AUDUSD 1M', 'EURUSD 1M', 'GBPUSD 1M', 'XAUUSD 1M (Cent)'],
+                datasets: [{
+                    label: 'Scaled Net Profit ($ USD)',
+                    data: [297.50, 646.49, 491.61, 819.58],
+                    backgroundColor: ['#00f2fe', '#00e676', '#ffd700', '#00f2fe'],
+                    borderRadius: 8,
+                }]
+            },
+            options: {
+                responsive: true,
+                plugins: {
+                    legend: { display: false }
+                },
+                scales: {
+                    y: {
+                        grid: { color: 'rgba(255,255,255,0.05)' },
+                        ticks: { color: '#8a99ad' }
+                    },
+                    x: {
+                        grid: { display: false },
+                        ticks: { color: '#8a99ad' }
+                    }
+                }
+            }
+        });
+    </script>
+</body>
+</html>

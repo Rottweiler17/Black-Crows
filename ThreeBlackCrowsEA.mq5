@@ -1,4 +1,4 @@
-﻿//+------------------------------------------------------------------+
+//+------------------------------------------------------------------+
 //|                                            ThreeBlackCrowsEA.mq5 |
 //|                                      Copyright 2024, Quant Dev   |
 //|                                             https://www.mql5.com |
@@ -34,6 +34,7 @@ input int SL_Buffer_Points = 50;          // SL Buffer (Points)
 //==============================
 input ENUM_TIMEFRAMES TradeTimeframe = PERIOD_CURRENT; // Trading Timeframe
 input TradeMode Trade_Mode = EVERY_SIGNAL;             // Trading Mode
+input bool RestrictOneTradeAtATime = false;            // Restrict Max 1 Active Position (All Sides)
 input bool EnableBuy = true;                           // Enable BUY Signals
 input bool EnableSell = true;                          // Enable SELL Signals
 input bool VirtualSLTP = true;                         // Use Virtual SL/TP (Fix Copier Freeze)
@@ -44,6 +45,13 @@ input bool EnableNewsFilter = true;        // Enable High Impact News Filter
 input bool CloseTradesBeforeNews = true;   // Close open trades before news
 input int MinutesBeforeNews = 15;          // Pause before news (minutes)
 input int MinutesAfterNews = 15;           // Pause after news (minutes)
+
+//==============================
+// Session Filter Inputs
+//==============================
+input bool EnableSessionFilter = false;    // Enable Session Time Filter
+input int SessionStartHour = 10;           // Session Start Hour (0-23 Broker Time)
+input int SessionEndHour = 23;             // Session End Hour (0-23 Broker Time)
 
 //==============================
 // Trade Settings
@@ -350,6 +358,15 @@ void ProcessSignals()
    if(EnableNewsFilter && IsNewsTime())
       return;
 
+   // Skip trading if outside configured Session Hours
+   if(EnableSessionFilter)
+     {
+      MqlDateTime dt;
+      TimeToStruct(TimeCurrent(), dt);
+      if(dt.hour < SessionStartHour || dt.hour >= SessionEndHour)
+         return;
+     }
+
    double open[3], high[3], low[3], close[3];
    
    // Array is populated oldest to newest: open[0] is oldest, open[2] is newest CLOSED bar
@@ -593,10 +610,13 @@ double CalculateLotSize(double entryPrice, double stopLossPrice)
 //+------------------------------------------------------------------+
 bool CanOpenTrade(ENUM_POSITION_TYPE type)
   {
-   if(Trade_Mode == EVERY_SIGNAL) return true;
-   
    int buyCount = 0, sellCount = 0;
    CountPositions(buyCount, sellCount);
+   
+   // Independent position filter: Max 1 trade active across both sides
+   if(RestrictOneTradeAtATime && (buyCount + sellCount) >= 1) return false;
+   
+   if(Trade_Mode == EVERY_SIGNAL) return true;
    
    if(Trade_Mode == ONE_TRADE_PER_SIDE)
      {
