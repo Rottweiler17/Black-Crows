@@ -796,3 +796,18 @@ so from today everyday i chat with you should be updated everytime...got it ?
   2. **Compilation & Deployment:**
      * MetaEditor64 compilation completed with `0 errors, 0 warnings`.
      * Deployed updated `BlackCrows.ex5` and `ThreeBlackCrowsEA.ex5` across all 6 MT5 terminals on the system.
+
+
+---
+
+## Session Log: December 8, 2026 - Built-In Opposite Trade Execution Feature
+
+* **User Request:** Add an opposite trade execution feature in the EA so that when a signal triggers in one direction, an opposite trade/entry can be placed, with all 3 SL/TP/Lot sizing variants selectable and an `InvertTrades` toggle defaulted to `false`.
+* **Work Completed:**
+  1. **Source Code Enhancement ([ThreeBlackCrowsEA.mq5](file:///d:/Trading/Entry%20Model%20Bot/Black%20Crows/ThreeBlackCrowsEA.mq5)):**
+     * Added `EnumInverseMode` (`INVERSE_EXACT_MIRROR`, `INVERSE_RISK_CAPPED_SL`, `INVERSE_SYMMETRIC_FLIP`).
+     * Added `input bool InvertTrades = false;` and `input EnumInverseMode InverseMode = INVERSE_EXACT_MIRROR;`.
+     * Unified signal execution in `ExecuteSignal(...)` and lot calculation in `CalculateLotSizeByDistance(...)`, preserving `CanOpenTrade(execType)`, `VirtualSLTP`, `wait_for_bullish` / `wait_for_bearish` cooldowns, `INV_` comments, actual executed RR logging, and chart dashboard status (`lbl_ExecMode`).
+  2. **Compilation & Deployment:**
+     * Compiled via `Compile_EA.ps1` (`MetaEditor64.exe`): `0 errors, 0 warnings` in [compile.log](file:///d:/Trading/Entry%20Model%20Bot/Black%20Crows/compile.log).
+     * Updated `ThreeBlackCrowsEA.ex5` and `BlackCrows.ex5` in the workspace and all 6 MT5 terminal `Experts` folders.

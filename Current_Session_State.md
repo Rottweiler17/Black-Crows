@@ -52,6 +52,14 @@ When you start a new chat, simply send:
    * Supports both **2-Candle** (Two Soldiers / Two Crows) and **3-Candle** (Three Soldiers / Three Crows) momentum patterns.
    * Dynamically adapts price buffers, pattern validation, extreme SL point calculation, dashboard display, and CSV trade logs.
    * Successfully compiled with 0 errors and deployed binaries across all 6 MT5 terminals on the system.
+6. **Built-In Opposite Trade Execution Feature (December 8, 2026):**
+   * Added `input bool InvertTrades = false;` and `input EnumInverseMode InverseMode = INVERSE_EXACT_MIRROR;` into [ThreeBlackCrowsEA.mq5](file:///d:/Trading/Entry%20Model%20Bot/Black%20Crows/ThreeBlackCrowsEA.mq5).
+   * Supports all 3 opposite-execution modes directly inside the EA (no copier required when enabled):
+     1. `INVERSE_EXACT_MIRROR`: Exact FX Blue Mirror (`TP = 1R`, `SL = RiskReward * 1R`, Lot sized on `1R`).
+     2. `INVERSE_RISK_CAPPED_SL`: Mirror with `RiskUSD` capped on SL (`TP = 1R`, `SL = RiskReward * 1R`, Lot sized on actual `SL`).
+     3. `INVERSE_SYMMETRIC_FLIP`: Symmetric Flip (`SL = 1R`, `TP = RiskReward * 1R`, Lot sized on `1R`).
+   * Updated chart dashboard (`lbl_ExecMode`, `lbl_LastPattern`, `RemoveDashboard` cleanup) and CSV logging (`INV_` prefix + actual executed RR).
+   * Compiled with `0 errors, 0 warnings` and deployed `ThreeBlackCrowsEA.ex5` and `BlackCrows.ex5` across all 6 MT5 terminals.
 
 ---
 

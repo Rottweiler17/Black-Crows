@@ -220,5 +220,17 @@ The Master EA features session time window controls aligned to your broker's **G
 | 🇺🇸 **New York Session** | 12:00 - 20:00 UTC | **15:00 - 23:00 Broker Time** | **EURUSD M3**, **XAUUSD M3** |
 | 🔥 **London/NY Overlap** | 12:00 - 15:00 UTC | **15:00 - 18:00 Broker Time** | **XAUUSD M3** (`CustomStartHour=10`, `CustomEndHour=20`) |
 
+---
+
+## 10. Built-In Opposite Trade Execution (Direct EA Inversion)
+
+In addition to FX Blue Copier inversion, [ThreeBlackCrowsEA.mq5](file:///d:/Trading/Entry%20Model%20Bot/Black%20Crows/ThreeBlackCrowsEA.mq5) now supports native opposite-direction execution via two inputs:
+
+* **`InvertTrades`** *(Default: `false`)* — When `false`, trades execute in the normal pattern direction (BUY on White Soldiers, SELL on Black Crows). When `true`, trades execute in the opposite direction (`INV_TwoWhiteSoldiers` / `INV_ThreeWhiteSoldiers` as **SELL**, `INV_TwoBlackCrows` / `INV_ThreeBlackCrows` as **BUY**).
+* **`InverseMode`** *(Default: `INVERSE_EXACT_MIRROR`)* — Selects how SL, TP, and Lot Size are calculated when `InvertTrades = true`:
+  1. **`INVERSE_EXACT_MIRROR`**: `TP = 1R`, `SL = RiskReward × 1R`, Lot sized on `1R` (matches FX Blue `InvertTrades = true` behavior).
+  2. **`INVERSE_RISK_CAPPED_SL`**: `TP = 1R`, `SL = RiskReward × 1R`, Lot sized on actual `SL` (caps maximum loss at `RiskUSD`).
+  3. **`INVERSE_SYMMETRIC_FLIP`**: `SL = 1R`, `TP = RiskReward × 1R`, Lot sized on `1R`.
+
 
 

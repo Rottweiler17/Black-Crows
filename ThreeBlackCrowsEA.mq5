@@ -32,6 +32,16 @@ enum EnumCandleCount
 };
 
 //==============================
+// Inverse Execution Mode Enum
+//==============================
+enum EnumInverseMode
+{
+   INVERSE_EXACT_MIRROR = 0,     // Exact FX Blue Mirror (TP=1R, SL=RR*1R, Lot on 1R)
+   INVERSE_RISK_CAPPED_SL = 1,   // Mirror Risk Capped on SL (TP=1R, SL=RR*1R, Lot on SL)
+   INVERSE_SYMMETRIC_FLIP = 2    // Symmetric Flip (SL=1R, TP=RR*1R, Lot on 1R)
+};
+
+//==============================
 // Risk Management Inputs
 //==============================
 input double RiskUSD = 100.0;             // Risk per Trade (USD)
@@ -47,6 +57,8 @@ input TradeMode Trade_Mode = EVERY_SIGNAL;             // Trading Mode
 input bool RestrictOneTradeAtATime = false;            // Restrict Max 1 Active Position (All Sides)
 input bool EnableBuy = true;                           // Enable BUY Signals
 input bool EnableSell = true;                          // Enable SELL Signals
+input bool InvertTrades = false;                       // Place Opposite Trade on Signal
+input EnumInverseMode InverseMode = INVERSE_EXACT_MIRROR; // Opposite Trade SL/TP & Lot Mode
 input bool VirtualSLTP = true;                         // Use Virtual SL/TP (Fix Copier Freeze)
 //==============================
 // News Filter Inputs
@@ -421,56 +433,105 @@ void ProcessSignals()
 
    if(EnableBuy && !wait_for_bearish && DetectBullishPattern(open, close, candleCount))
      {
-      if(CanOpenTrade(POSITION_TYPE_BUY))
+      if(ExecuteSignal(POSITION_TYPE_BUY, low, candleCount, buyPatternName))
         {
-         double normal_entry = symInfo.Ask();
-         double normal_sl = CalculateStopLoss(POSITION_TYPE_BUY, normal_entry, low, candleCount);
-         double normal_tp = CalculateTakeProfit(POSITION_TYPE_BUY, normal_entry, normal_sl);
-         
-         double lot = CalculateLotSize(normal_entry, normal_sl);
-         if(lot <= 0)
-           {
-            Print("Trade skipped: Required lot size is below broker minimum (risk exceeds RiskUSD)");
-            return;
-           }
-           
-         if(OpenTrade(POSITION_TYPE_BUY, lot, normal_entry, normal_sl, normal_tp, buyPatternName))
-           {
-            LogTradeEntry(trade.ResultOrder(), buyPatternName, normal_entry, normal_sl, normal_tp);
-            lastProcessedBarTime = currentBarTime;
-            GlobalVariableSet(gvarName, (double)lastProcessedBarTime);
-            wait_for_bearish = true;
-            GlobalVariableSet(gvarWaitBearish, 1);
-            UpdateDashboard(1);
-           }
+         lastProcessedBarTime = currentBarTime;
+         GlobalVariableSet(gvarName, (double)lastProcessedBarTime);
+         wait_for_bearish = true;
+         GlobalVariableSet(gvarWaitBearish, 1);
+         UpdateDashboard(1);
         }
      }
    else if(EnableSell && !wait_for_bullish && DetectBearishPattern(open, close, candleCount))
      {
-      if(CanOpenTrade(POSITION_TYPE_SELL))
+      if(ExecuteSignal(POSITION_TYPE_SELL, high, candleCount, sellPatternName))
         {
-         double normal_entry = symInfo.Bid();
-         double normal_sl = CalculateStopLoss(POSITION_TYPE_SELL, normal_entry, high, candleCount);
-         double normal_tp = CalculateTakeProfit(POSITION_TYPE_SELL, normal_entry, normal_sl);
-         
-         double lot = CalculateLotSize(normal_entry, normal_sl);
-         if(lot <= 0)
-           {
-            Print("Trade skipped: Required lot size is below broker minimum (risk exceeds RiskUSD)");
-            return;
-           }
-           
-         if(OpenTrade(POSITION_TYPE_SELL, lot, normal_entry, normal_sl, normal_tp, sellPatternName))
-           {
-            LogTradeEntry(trade.ResultOrder(), sellPatternName, normal_entry, normal_sl, normal_tp);
-            lastProcessedBarTime = currentBarTime;
-            GlobalVariableSet(gvarName, (double)lastProcessedBarTime);
-            wait_for_bullish = true;
-            GlobalVariableSet(gvarWaitBullish, 1);
-            UpdateDashboard(2);
-           }
+         lastProcessedBarTime = currentBarTime;
+         GlobalVariableSet(gvarName, (double)lastProcessedBarTime);
+         wait_for_bullish = true;
+         GlobalVariableSet(gvarWaitBullish, 1);
+         UpdateDashboard(2);
         }
      }
+  }
+
+//+------------------------------------------------------------------+
+//| Build SL, TP, lot size and execute normal or opposite trade      |
+//+------------------------------------------------------------------+
+bool ExecuteSignal(ENUM_POSITION_TYPE signalType, double &extremes[], int candleCount, string patternName)
+  {
+   ENUM_POSITION_TYPE execType = signalType;
+   if(InvertTrades)
+      execType = (signalType == POSITION_TYPE_BUY) ? POSITION_TYPE_SELL : POSITION_TYPE_BUY;
+
+   if(!CanOpenTrade(execType))
+      return false;
+
+   double normalEntry = (signalType == POSITION_TYPE_BUY) ? symInfo.Ask() : symInfo.Bid();
+   double normalSL    = CalculateStopLoss(signalType, normalEntry, extremes, candleCount);
+   double oneR        = MathAbs(normalEntry - normalSL);
+
+   double execEntry = normalEntry;
+   double execSL    = normalSL;
+   double execTP    = 0.0;
+   double lotDist   = oneR;
+   string comment   = patternName;
+
+   if(!InvertTrades)
+     {
+      execTP = CalculateTakeProfit(execType, execEntry, execSL);
+     }
+   else
+     {
+      execEntry = (execType == POSITION_TYPE_BUY) ? symInfo.Ask() : symInfo.Bid();
+      comment   = "INV_" + patternName;
+
+      double safeRR = (RiskReward > 0.0) ? RiskReward : 1.0;
+      double slDist = oneR;
+      double tpDist = oneR;
+
+      if(InverseMode == INVERSE_SYMMETRIC_FLIP)
+         tpDist = oneR * safeRR;
+      else
+         slDist = oneR * safeRR; // INVERSE_EXACT_MIRROR & INVERSE_RISK_CAPPED_SL
+
+      double minDistance = GetMinDistance();
+      if(execType == POSITION_TYPE_BUY)
+        {
+         execSL = NormalizeDouble(MathMin(execEntry - slDist, symInfo.Bid() - minDistance), _Digits);
+         execTP = NormalizeDouble(MathMax(execEntry + tpDist, symInfo.Bid() + minDistance), _Digits);
+        }
+      else
+        {
+         execSL = NormalizeDouble(MathMax(execEntry + slDist, symInfo.Ask() + minDistance), _Digits);
+         execTP = NormalizeDouble(MathMin(execEntry - tpDist, symInfo.Ask() - minDistance), _Digits);
+        }
+
+      if(execSL <= 0.0 || execTP <= 0.0)
+        {
+         Print("Trade skipped: Calculated inverse SL/TP price is invalid");
+         return false;
+        }
+
+      lotDist = (InverseMode == INVERSE_EXACT_MIRROR) ? oneR : MathAbs(execEntry - execSL);
+     }
+
+   double lot = CalculateLotSizeByDistance(lotDist);
+   if(lot <= 0.0)
+     {
+      Print("Trade skipped: Required lot size is below broker minimum (risk exceeds RiskUSD)");
+      return false;
+     }
+
+   if(!OpenTrade(execType, lot, execEntry, execSL, execTP, comment))
+      return false;
+
+   double actualSLDist = MathAbs(execEntry - execSL);
+   double actualTPDist = MathAbs(execEntry - execTP);
+   double actualRR = (actualSLDist > 0.0) ? NormalizeDouble(actualTPDist / actualSLDist, 2) : RiskReward;
+   LogTradeEntry(trade.ResultOrder(), comment, execEntry, execSL, execTP, actualRR);
+
+   return true;
   }
 
 //+------------------------------------------------------------------+
@@ -607,12 +668,11 @@ double CalculateTakeProfit(ENUM_POSITION_TYPE type, double entry, double sl)
   }
 
 //+------------------------------------------------------------------+
-//| Calculate Lot Size based on fixed Risk USD                       |
+//| Calculate Lot Size based on fixed Risk USD and SL distance       |
 //+------------------------------------------------------------------+
-double CalculateLotSize(double entryPrice, double stopLossPrice)
+double CalculateLotSizeByDistance(double slDistance)
   {
-   double slDistance = MathAbs(entryPrice - stopLossPrice);
-   if(slDistance == 0) return 0.0;
+   if(slDistance <= 0) return 0.0;
    
    double tickValue = symInfo.TickValue();
    double tickSize = symInfo.TickSize();
@@ -650,6 +710,14 @@ double CalculateLotSize(double entryPrice, double stopLossPrice)
    calculatedLot = NormalizeDouble(calculatedLot, 2);
    
    return calculatedLot;
+  }
+
+//+------------------------------------------------------------------+
+//| Calculate Lot Size based on fixed Risk USD                       |
+//+------------------------------------------------------------------+
+double CalculateLotSize(double entryPrice, double stopLossPrice)
+  {
+   return CalculateLotSizeByDistance(MathAbs(entryPrice - stopLossPrice));
   }
 
 //+------------------------------------------------------------------+
@@ -744,6 +812,7 @@ void CreateDashboard()
    
    CreateLabel("lbl_Title", "Three White Soldiers & Three Black Crows EA", x, y, font, 12, clrGold); y += gap*2;
    CreateLabel("lbl_Mode", "", x, y, font, size, clr); y += gap;
+   CreateLabel("lbl_ExecMode", "", x, y, font, size, clrAqua); y += gap;
    CreateLabel("lbl_Risk", "", x, y, font, size, clr); y += gap;
    CreateLabel("lbl_RR", "", x, y, font, size, clr); y += gap;
    CreateLabel("lbl_LotSize", "", x, y, font, size, clr); y += gap;
@@ -786,8 +855,16 @@ void UpdateDashboard(int lastPattern = 0)
    CountPositions(buyCount, sellCount);
    
    string modeStr = (Trade_Mode == EVERY_SIGNAL) ? "EVERY_SIGNAL" : "ONE_TRADE_PER_SIDE";
+   string execStr = "Normal (Signal Direction)";
+   if(InvertTrades)
+     {
+      if(InverseMode == INVERSE_EXACT_MIRROR) execStr = "Opposite (Exact Mirror 1R Lot)";
+      else if(InverseMode == INVERSE_RISK_CAPPED_SL) execStr = "Opposite (RiskUSD Capped on SL)";
+      else execStr = "Opposite (Symmetric Flip)";
+     }
    
    ObjectSetString(0, "lbl_Mode", OBJPROP_TEXT, "Trading Mode: " + modeStr);
+   ObjectSetString(0, "lbl_ExecMode", OBJPROP_TEXT, "Execution: " + execStr);
    ObjectSetString(0, "lbl_Risk", OBJPROP_TEXT, StringFormat("Risk USD: $%.2f", RiskUSD));
    ObjectSetString(0, "lbl_RR", OBJPROP_TEXT, StringFormat("Risk Reward: %.2f", RiskReward));
    
@@ -802,8 +879,10 @@ void UpdateDashboard(int lastPattern = 0)
    ObjectSetString(0, "lbl_SellCount", OBJPROP_TEXT, StringFormat("Open SELL Count: %d", sellCount));
    
    string candlePatternStr = (PatternCandleCount == CANDLE_COUNT_2) ? "2-Candle" : "3-Candle";
-   if(lastPattern == 1) ObjectSetString(0, "lbl_LastPattern", OBJPROP_TEXT, "Last Pattern: " + candlePatternStr + " White Soldiers (BUY)");
-   else if(lastPattern == 2) ObjectSetString(0, "lbl_LastPattern", OBJPROP_TEXT, "Last Pattern: " + candlePatternStr + " Black Crows (SELL)");
+   string buyActionStr  = InvertTrades ? "INV SELL" : "BUY";
+   string sellActionStr = InvertTrades ? "INV BUY" : "SELL";
+   if(lastPattern == 1) ObjectSetString(0, "lbl_LastPattern", OBJPROP_TEXT, "Last Pattern: " + candlePatternStr + " White Soldiers (" + buyActionStr + ")");
+   else if(lastPattern == 2) ObjectSetString(0, "lbl_LastPattern", OBJPROP_TEXT, "Last Pattern: " + candlePatternStr + " Black Crows (" + sellActionStr + ")");
    
    if(EnableNewsFilter)
      {
@@ -827,6 +906,7 @@ void RemoveDashboard()
   {
    ObjectDelete(0, "lbl_Title");
    ObjectDelete(0, "lbl_Mode");
+   ObjectDelete(0, "lbl_ExecMode");
    ObjectDelete(0, "lbl_Risk");
    ObjectDelete(0, "lbl_RR");
    ObjectDelete(0, "lbl_LotSize");
@@ -835,6 +915,7 @@ void RemoveDashboard()
    ObjectDelete(0, "lbl_BuyCount");
    ObjectDelete(0, "lbl_SellCount");
    ObjectDelete(0, "lbl_LastPattern");
+   ObjectDelete(0, "lbl_News");
    ObjectDelete(0, "lbl_Status");
    ChartRedraw();
   }
@@ -857,7 +938,7 @@ string GetSession(datetime time)
 //+------------------------------------------------------------------+
 //| Log trade entry to memory for CSV export                         |
 //+------------------------------------------------------------------+
-void LogTradeEntry(ulong ticket, string pattern, double entry, double sl, double tp)
+void LogTradeEntry(ulong ticket, string pattern, double entry, double sl, double tp, double rr)
   {
    int size = ArraySize(activeTrades);
    ArrayResize(activeTrades, size + 1);
@@ -865,7 +946,7 @@ void LogTradeEntry(ulong ticket, string pattern, double entry, double sl, double
    activeTrades[size].pattern = pattern;
    activeTrades[size].entryPrice = entry;
    activeTrades[size].entryTime = TimeCurrent();
-   activeTrades[size].rr = RiskReward;
+   activeTrades[size].rr = rr;
    activeTrades[size].session = GetSession(TimeCurrent());
    activeTrades[size].spread = symInfo.Spread();
    activeTrades[size].slDistance = MathAbs(entry - sl);
