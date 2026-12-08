@@ -32,13 +32,14 @@ enum EnumCandleCount
 };
 
 //==============================
-// Inverse Execution Mode Enum
+// Trade Execution Mode Enum
 //==============================
-enum EnumInverseMode
+enum EnumExecutionMode
 {
-   INVERSE_EXACT_MIRROR = 0,     // Exact FX Blue Mirror (TP=1R, SL=RR*1R, Lot on 1R)
-   INVERSE_RISK_CAPPED_SL = 1,   // Mirror Risk Capped on SL (TP=1R, SL=RR*1R, Lot on SL)
-   INVERSE_SYMMETRIC_FLIP = 2    // Symmetric Flip (SL=1R, TP=RR*1R, Lot on 1R)
+   EXEC_NORMAL = 0,               // Normal (Signal Direction)
+   EXEC_INVERSE_EXACT_MIRROR = 1, // Opposite: Exact FX Blue Mirror (TP=1R, SL=RR*1R, Lot on 1R)
+   EXEC_INVERSE_RISK_CAPPED = 2,  // Opposite: RiskUSD Capped on SL (TP=1R, SL=RR*1R, Lot on SL)
+   EXEC_INVERSE_SYMMETRIC = 3     // Opposite: Symmetric Flip (SL=1R, TP=RR*1R, Lot on 1R)
 };
 
 //==============================
@@ -57,8 +58,7 @@ input TradeMode Trade_Mode = EVERY_SIGNAL;             // Trading Mode
 input bool RestrictOneTradeAtATime = false;            // Restrict Max 1 Active Position (All Sides)
 input bool EnableBuy = true;                           // Enable BUY Signals
 input bool EnableSell = true;                          // Enable SELL Signals
-input bool InvertTrades = false;                       // Place Opposite Trade on Signal
-input EnumInverseMode InverseMode = INVERSE_EXACT_MIRROR; // Opposite Trade SL/TP & Lot Mode
+input EnumExecutionMode ExecutionMode = EXEC_NORMAL;   // Trade Execution Mode (Normal / Opposite)
 input bool VirtualSLTP = true;                         // Use Virtual SL/TP (Fix Copier Freeze)
 //==============================
 // News Filter Inputs
@@ -460,8 +460,9 @@ void ProcessSignals()
 //+------------------------------------------------------------------+
 bool ExecuteSignal(ENUM_POSITION_TYPE signalType, double &extremes[], int candleCount, string patternName)
   {
+   bool isInverse = (ExecutionMode != EXEC_NORMAL);
    ENUM_POSITION_TYPE execType = signalType;
-   if(InvertTrades)
+   if(isInverse)
       execType = (signalType == POSITION_TYPE_BUY) ? POSITION_TYPE_SELL : POSITION_TYPE_BUY;
 
    if(!CanOpenTrade(execType))
@@ -477,7 +478,7 @@ bool ExecuteSignal(ENUM_POSITION_TYPE signalType, double &extremes[], int candle
    double lotDist   = oneR;
    string comment   = patternName;
 
-   if(!InvertTrades)
+   if(!isInverse)
      {
       execTP = CalculateTakeProfit(execType, execEntry, execSL);
      }
@@ -490,10 +491,10 @@ bool ExecuteSignal(ENUM_POSITION_TYPE signalType, double &extremes[], int candle
       double slDist = oneR;
       double tpDist = oneR;
 
-      if(InverseMode == INVERSE_SYMMETRIC_FLIP)
+      if(ExecutionMode == EXEC_INVERSE_SYMMETRIC)
          tpDist = oneR * safeRR;
       else
-         slDist = oneR * safeRR; // INVERSE_EXACT_MIRROR & INVERSE_RISK_CAPPED_SL
+         slDist = oneR * safeRR; // EXEC_INVERSE_EXACT_MIRROR & EXEC_INVERSE_RISK_CAPPED
 
       double minDistance = GetMinDistance();
       if(execType == POSITION_TYPE_BUY)
@@ -513,7 +514,7 @@ bool ExecuteSignal(ENUM_POSITION_TYPE signalType, double &extremes[], int candle
          return false;
         }
 
-      lotDist = (InverseMode == INVERSE_EXACT_MIRROR) ? oneR : MathAbs(execEntry - execSL);
+      lotDist = (ExecutionMode == EXEC_INVERSE_EXACT_MIRROR) ? oneR : MathAbs(execEntry - execSL);
      }
 
    double lot = CalculateLotSizeByDistance(lotDist);
@@ -856,12 +857,9 @@ void UpdateDashboard(int lastPattern = 0)
    
    string modeStr = (Trade_Mode == EVERY_SIGNAL) ? "EVERY_SIGNAL" : "ONE_TRADE_PER_SIDE";
    string execStr = "Normal (Signal Direction)";
-   if(InvertTrades)
-     {
-      if(InverseMode == INVERSE_EXACT_MIRROR) execStr = "Opposite (Exact Mirror 1R Lot)";
-      else if(InverseMode == INVERSE_RISK_CAPPED_SL) execStr = "Opposite (RiskUSD Capped on SL)";
-      else execStr = "Opposite (Symmetric Flip)";
-     }
+   if(ExecutionMode == EXEC_INVERSE_EXACT_MIRROR) execStr = "Opposite (Exact Mirror 1R Lot)";
+   else if(ExecutionMode == EXEC_INVERSE_RISK_CAPPED) execStr = "Opposite (RiskUSD Capped on SL)";
+   else if(ExecutionMode == EXEC_INVERSE_SYMMETRIC) execStr = "Opposite (Symmetric Flip)";
    
    ObjectSetString(0, "lbl_Mode", OBJPROP_TEXT, "Trading Mode: " + modeStr);
    ObjectSetString(0, "lbl_ExecMode", OBJPROP_TEXT, "Execution: " + execStr);
@@ -879,8 +877,9 @@ void UpdateDashboard(int lastPattern = 0)
    ObjectSetString(0, "lbl_SellCount", OBJPROP_TEXT, StringFormat("Open SELL Count: %d", sellCount));
    
    string candlePatternStr = (PatternCandleCount == CANDLE_COUNT_2) ? "2-Candle" : "3-Candle";
-   string buyActionStr  = InvertTrades ? "INV SELL" : "BUY";
-   string sellActionStr = InvertTrades ? "INV BUY" : "SELL";
+   bool isInverse = (ExecutionMode != EXEC_NORMAL);
+   string buyActionStr  = isInverse ? "INV SELL" : "BUY";
+   string sellActionStr = isInverse ? "INV BUY" : "SELL";
    if(lastPattern == 1) ObjectSetString(0, "lbl_LastPattern", OBJPROP_TEXT, "Last Pattern: " + candlePatternStr + " White Soldiers (" + buyActionStr + ")");
    else if(lastPattern == 2) ObjectSetString(0, "lbl_LastPattern", OBJPROP_TEXT, "Last Pattern: " + candlePatternStr + " Black Crows (" + sellActionStr + ")");
    

@@ -224,13 +224,13 @@ The Master EA features session time window controls aligned to your broker's **G
 
 ## 10. Built-In Opposite Trade Execution (Direct EA Inversion)
 
-In addition to FX Blue Copier inversion, [ThreeBlackCrowsEA.mq5](file:///d:/Trading/Entry%20Model%20Bot/Black%20Crows/ThreeBlackCrowsEA.mq5) now supports native opposite-direction execution via two inputs:
+In addition to FX Blue Copier inversion, [ThreeBlackCrowsEA.mq5](file:///d:/Trading/Entry%20Model%20Bot/Black%20Crows/ThreeBlackCrowsEA.mq5) supports native opposite-direction execution via a single unified dropdown input:
 
-* **`InvertTrades`** *(Default: `false`)* — When `false`, trades execute in the normal pattern direction (BUY on White Soldiers, SELL on Black Crows). When `true`, trades execute in the opposite direction (`INV_TwoWhiteSoldiers` / `INV_ThreeWhiteSoldiers` as **SELL**, `INV_TwoBlackCrows` / `INV_ThreeBlackCrows` as **BUY**).
-* **`InverseMode`** *(Default: `INVERSE_EXACT_MIRROR`)* — Selects how SL, TP, and Lot Size are calculated when `InvertTrades = true`:
-  1. **`INVERSE_EXACT_MIRROR`**: `TP = 1R`, `SL = RiskReward × 1R`, Lot sized on `1R` (matches FX Blue `InvertTrades = true` behavior).
-  2. **`INVERSE_RISK_CAPPED_SL`**: `TP = 1R`, `SL = RiskReward × 1R`, Lot sized on actual `SL` (caps maximum loss at `RiskUSD`).
-  3. **`INVERSE_SYMMETRIC_FLIP`**: `SL = 1R`, `TP = RiskReward × 1R`, Lot sized on `1R`.
+* **`Trade Execution Mode (Normal / Opposite)` (`ExecutionMode`)** *(Default: `EXEC_NORMAL`)* — Select one of 4 modes directly:
+  0. **`Normal (Signal Direction)` (`EXEC_NORMAL`)**: Executes BUY on White Soldiers and SELL on Black Crows.
+  1. **`Opposite: Exact FX Blue Mirror` (`EXEC_INVERSE_EXACT_MIRROR`)**: Flips direction (`INV_` SELL on White Soldiers / BUY on Black Crows), `TP = 1R`, `SL = RiskReward × 1R`, Lot sized on `1R` (matches FX Blue `InvertTrades = true` behavior).
+  2. **`Opposite: RiskUSD Capped on SL` (`EXEC_INVERSE_RISK_CAPPED`)**: Flips direction, `TP = 1R`, `SL = RiskReward × 1R`, Lot sized on actual `SL` (caps maximum loss at `RiskUSD`).
+  3. **`Opposite: Symmetric Flip` (`EXEC_INVERSE_SYMMETRIC`)**: Flips direction, `SL = 1R`, `TP = RiskReward × 1R`, Lot sized on `1R`.
 
 
 
